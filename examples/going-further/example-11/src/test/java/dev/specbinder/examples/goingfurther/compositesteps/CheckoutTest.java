@@ -68,8 +68,8 @@ public class CheckoutTest extends CheckoutScenarios {
      * whichever sub-steps it is written with, it has to end with an order placed.
      */
     @Override
-    protected void theCustomerChecksOut(Runnable... composite) {
-        super.theCustomerChecksOut(composite);
+    protected void theCustomerChecksOut(Runnable subSteps) {
+        super.theCustomerChecksOut(subSteps);
         assertNotNull(order, "Checking out should place an order");
     }
 

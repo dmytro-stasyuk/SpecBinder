@@ -114,9 +114,12 @@ class BackgroundProcessor implements LoggingSupport, OptionsSupport, BaseTypeSup
             backgroundStepsMethodSpecs.add(stepMethodSpec);
             allResolvedExtras.addAll(stepProcessor.getResolvedExtras());
 
+            // A composite step method of the same name doesn't count: a use of the step without sub-steps gets a
+            // regular step method as an overload of it
             String stepMethodName = stepMethodSpec.name;
             MethodSpec existingMethodSpec =
-                    allMethodSpecs.stream().filter(methodSpec -> methodSpec.name.equals(stepMethodName))
+                    allMethodSpecs.stream().filter(methodSpec -> methodSpec.name.equals(stepMethodName)
+                                    && !CompositeStepProcessor.isCompositeStepMethod(methodSpec))
                             .findFirst()
                             .orElse(null);
 

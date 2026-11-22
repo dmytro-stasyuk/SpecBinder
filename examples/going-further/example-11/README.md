@@ -25,12 +25,8 @@ one it would get written as a step of its own — so `CheckoutTest` implements s
 needs to implement a composite method.
 
 ```java
-protected void theCartHolds$p1Of$p2(Integer p1, String p2, BiConsumer<Integer, String>... composite) {
-    if (composite.length > 0) {
-        stream(composite).forEach(action -> action.accept(p1, p2));
-    } else {
-        Assertions.fail("Step is not yet implemented");
-    }
+protected void theCartHolds$p1Of$p2(Integer p1, String p2, BiConsumer<Integer, String> subSteps) {
+    subSteps.accept(p1, p2);
 }
 
 public abstract void searchTheCatalogueFor$p1(String p1);
@@ -77,8 +73,8 @@ The generated composite method only runs the sub-steps. It is `protected`, so th
 
 ```java
 @Override
-protected void theCustomerChecksOut(Runnable... composite) {
-    super.theCustomerChecksOut(composite);
+protected void theCustomerChecksOut(Runnable subSteps) {
+    super.theCustomerChecksOut(subSteps);
     assertNotNull(order, "Checking out should place an order");
 }
 ```

@@ -1484,8 +1484,8 @@ public class SpecBinderReporter implements
          * Jackson never tries to serialize their internals — JUnit's
          * {@code DefaultTestReporter} carries an {@code Optional<ExtensionContext>} that
          * the default ObjectMapper cannot handle, and it would not be meaningful
-         * diagnostic content anyway. A composite step's sub-step lambdas are dropped too:
-         * they are what the step runs, not values it was written with.
+         * diagnostic content anyway. A composite step's sub-steps lambda is dropped too:
+         * it is what the step runs, not a value it was written with.
          */
         private static List<Object> filterOutResolvedFrameworkArgs(Object[] args) {
             if (args == null || args.length == 0) {
@@ -1493,7 +1493,7 @@ public class SpecBinderReporter implements
             }
             List<Object> kept = new ArrayList<>(args.length);
             for (Object arg : args) {
-                if (arg instanceof TestReporter || isSubStepLambdas(arg)) {
+                if (arg instanceof TestReporter || isSubStepsLambda(arg)) {
                     continue;
                 }
                 kept.add(arg);
@@ -1502,19 +1502,23 @@ public class SpecBinderReporter implements
         }
 
         /**
-         * Whether {@code arg} is the lambdas a composite step's method runs its sub-steps with: an
-         * array of {@link Runnable}, of a {@code java.util.function} interface such as
-         * {@code Consumer}, or of SpecBinder's {@link TriConsumer} and its larger siblings.
+         * Whether {@code arg} is the lambda a composite step's method runs its sub-steps with: a
+         * {@link Runnable}, a {@code java.util.function} interface such as {@code Consumer}, or
+         * SpecBinder's {@link TriConsumer} and its larger siblings.
          */
-        private static boolean isSubStepLambdas(Object arg) {
-            if (arg == null || !arg.getClass().isArray()) {
+        private static boolean isSubStepsLambda(Object arg) {
+            if (arg == null) {
                 return false;
             }
-            Class<?> componentType = arg.getClass().getComponentType();
-            String packageName = componentType.getPackageName();
-            return componentType == Runnable.class
-                    || "java.util.function".equals(packageName)
-                    || TriConsumer.class.getPackageName().equals(packageName);
+            for (Class<?> type : arg.getClass().getInterfaces()) {
+                String packageName = type.getPackageName();
+                if (type == Runnable.class
+                        || "java.util.function".equals(packageName)
+                        || TriConsumer.class.getPackageName().equals(packageName)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /**

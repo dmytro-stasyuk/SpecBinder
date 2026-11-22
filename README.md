@@ -1888,7 +1888,7 @@ All configuration is provided via the `@Gherkin2JUnitOptions` annotation. You ca
 | `useQualifiedEnumConstants`             | boolean  | `false`                  | Use fully qualified enum constant names in generated code                                                                                                 |
 | `emitScenarioHash`                      | boolean  | `true`                   | Emit a `@ScenarioHash("…")` annotation carrying a SHA-256 of each scenario's executable content                                                          |
 | `verbosity`                             | enum     | `NORMAL`                 | Build log verbosity during annotation processing: `SILENT`, `NORMAL`, `VERBOSE`, or `DEBUG`                                                              |
-| `enableCompositeSteps`                  | boolean  | `false`                  | **(experimental)** Enable composite step pattern                                                                                                          |
+| `enableCompositeSteps`                  | boolean  | `false`                  | Turn a step followed by `*` steps into a composite step, carried out by those sub-steps (see [Example 11](examples/going-further/example-11/README.md)) |
 | `stripPatterns`                         | String[] | `{}`                     | **(experimental)** Regex patterns; every match is stripped from the spec file before it is parsed — used to remove revision markers                       |
 | `stripBetweenPatterns`                  | @StripBetween[] | `{}`            | **(experimental)** Pairs of start/end regex patterns; the span between them is stripped, markers included                                                 |
 

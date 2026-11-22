@@ -143,18 +143,27 @@ public class CompositeStepTypeResolver {
      */
     public Map<String, List<Class<?>>> resolve(List<List<Step>> stepLists) {
         Map<String, List<List<String>>> literalsByMethod = new LinkedHashMap<>();
+        Map<String, List<List<String>>> regularStepLiteralsByMethod = new HashMap<>();
         Map<String, Class<?>[]> fixedTypesByMethod = new HashMap<>();
 
         for (List<Step> steps : stepLists) {
-            collectCompositeSteps(steps, literalsByMethod, fixedTypesByMethod);
+            collectCompositeSteps(steps, literalsByMethod, regularStepLiteralsByMethod, fixedTypesByMethod);
         }
 
         Map<String, List<Class<?>>> result = new HashMap<>();
         for (Map.Entry<String, List<List<String>>> entry : literalsByMethod.entrySet()) {
             Class<?>[] fixedTypes = fixedTypesByMethod.get(entry.getKey());
+            // The values widen across the uses of the step without sub-steps too, so that the composite step method
+            // and the regular step method overloading it take the same types
+            List<List<String>> literalsOfAllUses = new ArrayList<>(entry.getValue());
+            for (List<String> literals : regularStepLiteralsByMethod.getOrDefault(entry.getKey(), List.of())) {
+                if (literals.size() == fixedTypes.length) {
+                    literalsOfAllUses.add(literals);
+                }
+            }
             List<Class<?>> types = new ArrayList<>();
             for (int i = 0; i < fixedTypes.length; i++) {
-                types.add(fixedTypes[i] != null ? fixedTypes[i] : widenedType(entry.getValue(), i));
+                types.add(fixedTypes[i] != null ? fixedTypes[i] : widenedType(literalsOfAllUses, i));
             }
             valueTypesByMethod.put(entry.getKey(), types);
             result.put(typesKey(entry.getKey()), types);
@@ -260,6 +269,7 @@ public class CompositeStepTypeResolver {
     }
 
     private void collectCompositeSteps(List<Step> steps, Map<String, List<List<String>>> literalsByMethod,
+                                       Map<String, List<List<String>>> regularStepLiteralsByMethod,
                                        Map<String, Class<?>[]> fixedTypesByMethod) {
         List<ResolvedStepKeyword> resolvedStepKeywords = new ArrayList<>();
         for (Object item : ScenarioProcessor.detectCompositeStepGroups(steps)) {
@@ -284,8 +294,17 @@ public class CompositeStepTypeResolver {
                     }
                     collectFixedTypes(subStep, subStepKeyword, fixedTypes, parentMethodName);
                 }
-            } else if (item instanceof Step step && resolveKeyword(step, resolvedStepKeywords) == null) {
-                return;
+            } else if (item instanceof Step step) {
+                ResolvedStepKeyword stepKeyword = resolveKeyword(step, resolvedStepKeywords);
+                if (stepKeyword == null) {
+                    return;
+                }
+                // A regular step may be a use of a composite step without sub-steps
+                List<String> literals = new ArrayList<>();
+                String methodName = stepMethodName(step, stepKeyword, literals);
+                if (!literals.isEmpty()) {
+                    regularStepLiteralsByMethod.computeIfAbsent(methodName, name -> new ArrayList<>()).add(literals);
+                }
             }
         }
     }

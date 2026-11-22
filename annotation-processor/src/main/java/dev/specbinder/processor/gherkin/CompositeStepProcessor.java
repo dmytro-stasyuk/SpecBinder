@@ -21,7 +21,6 @@ import io.cucumber.java.en.When;
 import io.cucumber.messages.types.Step;
 import io.cucumber.messages.types.TableCell;
 import io.cucumber.messages.types.TableRow;
-import org.junit.jupiter.api.Assertions;
 
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.*;
@@ -58,6 +57,11 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
     private static final Pattern parentValueNamePattern = Pattern.compile("p(?<number>[1-9]\\d*)");
     private static final String DATA_TABLE_REFERENCE_NAME = "dataTable";
     private static final String DOC_STRING_REFERENCE_NAME = "docString";
+    private static final String SUB_STEPS_PARAMETER_NAME = "subSteps";
+    // The types a composite step method takes its sub-steps as, for 0 to 5 values
+    private static final Set<String> SUB_STEPS_TYPES = Set.of(Runnable.class.getName(), Consumer.class.getName(),
+            BiConsumer.class.getName(), TriConsumer.class.getName(), QuadConsumer.class.getName(),
+            PentaConsumer.class.getName());
     private static final String DATA_TABLE_PLACEMENT = "\"<$dataTable>\" can only stand alone in double quotes at the end"
             + " of a sub-step's text, in place of a data table of its own";
 
@@ -173,8 +177,10 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
         MethodSpec compositeMethod = generateCompositeMethod(parentStep, compositeMethodName, stepPattern,
                 parameterValues, parameterTypes, parameterNames, effectiveAnnotation);
 
-        // Add composite method to class if it doesn't already exist
-        if (baseCompositeMethod == null && allMethodSpecs.stream().noneMatch(m -> m.name.equals(compositeMethodName))) {
+        // Add composite method to class if it doesn't already exist; a regular step method of the same name, for a use
+        // of the step without sub-steps, is a separate overload
+        if (baseCompositeMethod == null && allMethodSpecs.stream()
+                .noneMatch(m -> m.name.equals(compositeMethodName) && isCompositeStepMethod(m))) {
             classBuilder.addMethod(compositeMethod);
         }
 
@@ -244,7 +250,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
 
             // Add sub-step method to class if needed
             String subStepMethodName = subStepMethod.name;
-            if (allMethodSpecs.stream().noneMatch(m -> m.name.equals(subStepMethodName))
+            if (allMethodSpecs.stream().noneMatch(m -> m.name.equals(subStepMethodName) && !isCompositeStepMethod(m))
                     && !baseClassMethodNames.contains(subStepMethodName)) {
                 classBuilder.addMethod(subStepMethod);
             }
@@ -267,8 +273,8 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
 
     /**
      * Finds the composite step method in the base class that the parent step matches like a regular step method: by
-     * name, by the number of parameters (the parent step's values, its data table or DocString and the varargs
-     * composite) and by the types the parent step's literals can be converted to.
+     * name, by the number of parameters (the parent step's values, its data table or DocString and the sub-steps),
+     * by the sub-steps parameter's type and by the types the parent step's literals can be converted to.
      */
     private ElementMethodUtils.MethodSignature findBaseCompositeMethod(String methodName, List<String> parameterValues,
                                                                       boolean hasDataTableOrDocString) {
@@ -276,11 +282,20 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
         int parameterCount = valueCount + (hasDataTableOrDocString ? 1 : 0) + 1;
         return baseClassMethodSignatures.getOrDefault(methodName, List.of()).stream()
                 .filter(signature -> signature.getParameterCount() == parameterCount)
-                .filter(signature -> signature.getParameterType(parameterCount - 1).getKind() == TypeKind.ARRAY)
+                .filter(signature -> isSubStepsType(signature.getParameterType(parameterCount - 1)))
                 .filter(signature -> IntStream.range(0, valueCount).allMatch(i ->
                         ParameterConversionUtils.canConvert(parameterValues.get(i), signature.getParameterType(i))))
                 .findFirst()
                 .orElse(null);
+    }
+
+    /**
+     * Returns whether a parameter type of a base class method is a type a composite step method takes its sub-steps
+     * as, e.g. {@code Consumer<Long>}; a varargs array of one isn't.
+     */
+    private boolean isSubStepsType(TypeMirror type) {
+        return type.getKind() == TypeKind.DECLARED
+                && SUB_STEPS_TYPES.contains(processingEnv.getTypeUtils().erasure(type).toString());
     }
 
     /**
@@ -541,36 +556,35 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             methodBuilder.addParameter(parameterTypes.get(i), parameterNames.get(i));
         }
 
-        // Add varargs Consumer parameter
-        TypeName consumerType = getConsumerType(parameterTypes);
-        ArrayTypeName varargsType = ArrayTypeName.of(consumerType);
-        methodBuilder.addParameter(
-                ParameterSpec.builder(varargsType, "composite")
-                        .build()
-        );
-        methodBuilder.varargs(true);
+        // The sub-steps come last, as a lambda taking the parent step's values
+        methodBuilder.addParameter(getConsumerType(parameterTypes), SUB_STEPS_PARAMETER_NAME);
 
-        // Generate method body
-        CodeBlock.Builder bodyBuilder = CodeBlock.builder();
-        bodyBuilder.beginControlFlow("if (composite.length > 0)");
-
-        // Build the accept/run call based on parameter count
+        // The method runs the sub-steps once, passing them the parent step's values
         if (parameterNames.isEmpty()) {
-            // Runnable has run() method
-            bodyBuilder.addStatement("stream(composite).forEach(r -> r.run())");
+            methodBuilder.addStatement("$L.run()", SUB_STEPS_PARAMETER_NAME);
         } else {
-            // Consumer/BiConsumer/TriConsumer have accept() method
-            bodyBuilder.addStatement("stream(composite).forEach(action -> action.accept($L))",
-                    String.join(", ", parameterNames));
+            methodBuilder.addStatement("$L.accept($L)", SUB_STEPS_PARAMETER_NAME, String.join(", ", parameterNames));
         }
 
-        bodyBuilder.nextControlFlow("else");
-        bodyBuilder.addStatement("$T.fail($S)", Assertions.class, "Step is not yet implemented");
-        bodyBuilder.endControlFlow();
-
-        methodBuilder.addCode(bodyBuilder.build());
-
         return methodBuilder.build();
+    }
+
+    /**
+     * Returns whether a generated step method is a composite step method, i.e. takes its sub-steps as its last
+     * parameter. A use of the same step without sub-steps has a regular step method of the same name, as an overload.
+     *
+     * @param method the generated step method
+     * @return true for a composite step method
+     */
+    static boolean isCompositeStepMethod(MethodSpec method) {
+        if (method.parameters.isEmpty()) {
+            return false;
+        }
+        TypeName lastParameterType = method.parameters.get(method.parameters.size() - 1).type;
+        TypeName rawType = lastParameterType instanceof ParameterizedTypeName parameterized
+                ? parameterized.rawType
+                : lastParameterType;
+        return SUB_STEPS_TYPES.contains(rawType.toString());
     }
 
     private TypeName getConsumerType(List<TypeName> parameterTypes) {

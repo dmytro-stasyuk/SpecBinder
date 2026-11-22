@@ -103,10 +103,8 @@ public class GeneratorOptions {
     private final String dataTableParameterType;
 
     /**
-     * -- EXPERIMENTAL OPTION --
-     * <p>
-     * If set to true, enables composite step pattern where Given/When/Then/And/But steps followed by '*' steps
-     * generate composite methods with lambda parameters.
+     * If set to true, enables composite steps, where a Given/When/Then/And/But step followed by '*' steps
+     * generates a composite method that runs the '*' steps, its sub-steps, through a lambda parameter.
      */
     private final boolean enableCompositeSteps;
 

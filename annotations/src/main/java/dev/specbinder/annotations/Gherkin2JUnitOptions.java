@@ -507,6 +507,56 @@ public @interface Gherkin2JUnitOptions {
      */
     DATA_TABLE_PARAMETER_TYPE dataTableParameterType() default DATA_TABLE_PARAMETER_TYPE.LIST_OF_OBJECT_PARAMS;
 
+    /**
+     * Enables composite steps: a Given/When/Then/And/But step directly followed by one or more steps using the
+     * {@code *} keyword becomes a composite step, carried out by the {@code *} steps written under it — its sub-steps.
+     * The scenario reads as one business action, while the generated test still calls each sub-step's method in order.
+     * The pattern is inspired by JBehave's textual composite steps.
+     * <pre>
+     * Given the cart holds "2" of "Notebook"
+     * * search the catalogue for "&lt;$p2&gt;"
+     * * add "&lt;$p1&gt;" of the first result to the cart
+     * </pre>
+     * The composite step gets a composite method taking the step's values and a lambda holding the sub-steps' calls:
+     * <pre>
+     * protected void theCartHolds$p1Of$p2(Integer p1, String p2, BiConsumer&lt;Integer, String&gt; subSteps) {
+     *     subSteps.accept(p1, p2);
+     * }
+     * </pre>
+     * The test method calls it with the sub-steps' calls as the lambda body:
+     * <pre>
+     * theCartHolds$p1Of$p2(2, "Notebook", (p1, p2) -&gt; {
+     *     searchTheCatalogueFor$p1(p2);
+     *     add$p1OfTheFirstResultToTheCart(p1);
+     * });
+     * </pre>
+     * Each sub-step gets an ordinary step method, the same one it would get written as a step of its own, so
+     * sub-steps are implemented like any other step and a composite method never needs implementing. Being
+     * {@code protected}, it can still be overridden — for example to check the action as a whole.
+     * <p>
+     * A use of the same step without sub-steps is a regular step: it gets an ordinary step method of its own, an
+     * overload of the composite method taking the step's values only, implemented like any other step.
+     * <p>
+     * Sub-steps refer to their composite step's values in double quotes, alone or together with other text, as in
+     * {@code "CUST-<$p1>"}:
+     * <ul>
+     *     <li>{@code "<$p1>"} … {@code "<$p5>"} — the composite step's first to fifth quoted value</li>
+     *     <li>{@code "<$name[2]>"} — the {@code name} cell of the second row of its data table, or {@code "<$name>"}
+     *     when the table has a single row</li>
+     *     <li>{@code "<$dataTable>"} at the end of the text — its whole data table, taken as the sub-step's own</li>
+     *     <li>{@code "<$docString>"} at the end of the text — its DocString, taken as the sub-step's own</li>
+     * </ul>
+     * A value keeps the type it has on the composite step, so {@code "2"} reaches the sub-step as an {@code Integer}.
+     * A composite step takes up to five values, a data table or DocString counting as one, and a reference that
+     * matches nothing fails the build with an error listing the references available. Composite steps work in
+     * Scenarios, Scenario Outlines and Backgrounds.
+     * <p>
+     * When {@code false} (default), {@code *} steps are ordinary steps of their own, run after the step above them.
+     *
+     * @return true if composite steps should be enabled, false otherwise
+     */
+    boolean enableCompositeSteps() default false;
+
     /* =============================================================================
      * The rest of the options below are experimental and subject to change/removal.
      * =============================================================================
@@ -843,53 +893,5 @@ public @interface Gherkin2JUnitOptions {
      * @see #stripPatterns()
      */
     StripBetween[] stripBetweenPatterns() default {};
-
-    /**
-     * -- EXPERIMENTAL OPTION --
-     * <br/><br/>
-     * Enables composite step pattern where a Given/When/Then/And/But step followed by one or more steps
-     * using the '*' keyword generates a composite step method that wraps the sub-steps.
-     * <p>
-     * This pattern is inspired by JBehave's textual composite steps and allows grouping related steps
-     * under a higher-level abstraction without creating additional step implementations.
-     * <p>
-     * When enabled, the generator detects this pattern:
-     * <pre>
-     * Given customer "Alice" has product "Laptop" in shopping cart
-     * * login as customer $p1
-     * * search for product $p2
-     * * add product to cart
-     * * verify cart contains $p2
-     * </pre>
-     * And generates a composite step method with a lambda parameter:
-     * <pre>
-     * protected void customerHasProductInShoppingCart(String customer, String product,
-     *                                                  BiConsumer&lt;String, String&gt;... composite) {
-     *     if (composite.length &gt; 0) {
-     *         stream(composite).forEach(action -&gt; action.accept(customer, product));
-     *     } else {
-     *         throw new UnsupportedOperationException("Step is not yet implemented");
-     *     }
-     * }
-     * </pre>
-     * The composite step is invoked in test methods with sub-steps as a lambda body:
-     * <pre>
-     * customerHasProductInShoppingCart("Alice", "Laptop", (p1, p2) -&gt; {
-     *     loginAsCustomer(p1);
-     *     searchForProduct(p2);
-     *     addProductToCart();
-     *     verifyCartContains(p2);
-     * });
-     * </pre>
-     * <p>
-     * Parameters from the composite step (quoted strings) are available to sub-steps via $p1, $p2, etc. syntax.
-     * The composite step method's Consumer parameter is optional (varargs), allowing users to override
-     * the method and provide custom default behavior if needed.
-     * <p>
-     * Note: This feature is experimental and the API may change in future versions.
-     *
-     * @return true if composite step pattern should be enabled, false otherwise
-     */
-    boolean enableCompositeSteps() default false;
 
 }

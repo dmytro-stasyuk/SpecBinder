@@ -10,7 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Composite steps are no longer experimental and can be relied on like any other option. They stay off by default and are turned on with `@Gherkin2JUnitOptions(enableCompositeSteps = true)`.
+- **⚠️ BREAKING:** A composite step's generated method now takes its sub-steps as a single lambda, `subSteps`, instead of a varargs list, so the generated code no longer causes unchecked warnings when compiled. A composite step method written by hand, in the base class or as an override, must take the single lambda too.
+
 ### Fixed
+
+- A step written with sub-steps in one place and without them in another now gets a regular step method for the use without sub-steps, next to its composite step method. That use used to fail at run time as not yet implemented, or the test didn't compile when it came first or when its values had different types in the two uses.
 
 ### Removed
 

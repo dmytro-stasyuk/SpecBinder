@@ -288,11 +288,6 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
         JavaFile.Builder javaFileBuilder = JavaFile.builder(packageName, typeSpec)
                 .indent("    ");
 
-        // Add static import for Arrays.stream if composite steps are enabled
-        if (options.isEnableCompositeSteps()) {
-            javaFileBuilder.addStaticImport(java.util.Arrays.class, "stream");
-        }
-
         // Add static imports for enum constants (only when NOT using qualified enum constants)
         if (enumImportCollector.hasEnumConstants() && !options.isUseQualifiedEnumConstants()) {
             for (EnumImportCollector.EnumConstant enumConstant : enumImportCollector.getEnumConstants()) {
