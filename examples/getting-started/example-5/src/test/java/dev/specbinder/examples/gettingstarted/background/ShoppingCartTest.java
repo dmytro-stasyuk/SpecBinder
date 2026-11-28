@@ -2,6 +2,8 @@ package dev.specbinder.examples.gettingstarted.background;
 
 import specs.ShoppingCartScenarios;
 
+import java.math.BigDecimal;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -14,12 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  */
 public class ShoppingCartTest extends ShoppingCartScenarios {
 
-    private static final double FREE_SHIPPING_THRESHOLD = 50.00;
-    private static final double SHIPPING_COST = 5.99;
+    private static final BigDecimal FREE_SHIPPING_THRESHOLD = new BigDecimal("50.00");
+    private static final BigDecimal SHIPPING_COST = new BigDecimal("5.99");
     private static final int POINTS_PER_EURO = 1;
 
     private String signedInShopper;
-    private double subtotal;
+    private BigDecimal subtotal = BigDecimal.ZERO;
     private int loyaltyPoints;
     private String display;
 
@@ -30,11 +32,11 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
 
     @Override
     public void iHaveAnEmptyShoppingCart() {
-        subtotal = 0;
+        subtotal = BigDecimal.ZERO;
     }
 
     @Override
-    public void myCartSubtotalIs$p1(Double amount) {
+    public void myCartSubtotalIs$p1(BigDecimal amount) {
         subtotal = amount;
     }
 
@@ -45,20 +47,20 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
 
     @Override
     public void iViewTheCart() {
-        if (subtotal == 0) {
+        if (subtotal.signum() == 0) {
             display = "Your cart is empty";
         }
     }
 
     @Override
-    public void iAddAnItemPricedAt$p1(Double price) {
-        subtotal += price;
+    public void iAddAnItemPricedAt$p1(BigDecimal price) {
+        subtotal = subtotal.add(price);
     }
 
     @Override
-    public void iPurchaseItemsTotalling$p1(Double total) {
+    public void iPurchaseItemsTotalling$p1(BigDecimal total) {
         assertNotNull(signedInShopper, "Only a signed-in shopper can purchase");
-        loyaltyPoints += (int) (total * POINTS_PER_EURO);
+        loyaltyPoints += total.intValue() * POINTS_PER_EURO;
     }
 
     @Override
@@ -68,7 +70,7 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
 
     @Override
     public void iShouldSeeThe$p1Banner(String expectedBanner) {
-        String banner = subtotal >= FREE_SHIPPING_THRESHOLD
+        String banner = subtotal.compareTo(FREE_SHIPPING_THRESHOLD) >= 0
                 ? "Free shipping"
                 : "Shipping: " + SHIPPING_COST;
         assertEquals(expectedBanner, banner);

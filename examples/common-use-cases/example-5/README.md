@@ -27,9 +27,9 @@ Demonstrates how Spec Binder supports test-first development by generating faili
 public abstract class ShoppingCartScenarios extends ShoppingCartFeature {
 
     // Abstract step methods — only for the scenario that has steps
-    public abstract void myCartSubtotalIs$p1(Double p1);
+    public abstract void myCartSubtotalIs$p1(BigDecimal p1);
     public abstract void iApplyDiscountCode$p1(String p1);
-    public abstract void theCartSubtotalShouldBe$p1(Double p1);
+    public abstract void theCartSubtotalShouldBe$p1(BigDecimal p1);
 
     @Nested
     @DisplayName("Rule: Discount codes apply a percentage reduction")
@@ -38,9 +38,9 @@ public abstract class ShoppingCartScenarios extends ShoppingCartFeature {
         @Test
         @DisplayName("Scenario: Apply a valid discount code")
         public void rule_1_scenario_1() {
-            myCartSubtotalIs$p1(100.00);
+            myCartSubtotalIs$p1(new BigDecimal("100.00"));
             iApplyDiscountCode$p1("SAVE10");
-            theCartSubtotalShouldBe$p1(90.00);
+            theCartSubtotalShouldBe$p1(new BigDecimal("90.00"));
         }
 
         // Scenario with no steps — still failing

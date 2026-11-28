@@ -311,15 +311,15 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
                         }
                     }
                 }
-                widenedTypes.add(ParameterConversionUtils.inferTypeForAllValues(valuesAtPosition));
+                widenedTypes.add(
+                        ParameterConversionUtils.inferTypeForAllValues(valuesAtPosition, getOptions().isAlwaysUseBigDecimal()));
             }
             result.put(entry.getKey(), widenedTypes);
         }
 
-        // The values of composite steps are typed across all uses of each composite step
-        if (options.isEnableCompositeSteps()) {
-            result.putAll(new CompositeStepTypeResolver(processingEnv, options, baseType).resolve(stepLists));
-        }
+        // Step methods, composite step methods among them, are typed across all their uses, whatever their keyword,
+        // with the Examples columns filling them
+        result.putAll(new CompositeStepTypeResolver(processingEnv, options, baseType).resolveFeatures(features));
 
         return result;
     }

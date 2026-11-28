@@ -3,6 +3,7 @@ package dev.specbinder.examples.goingfurther.playwrighttrace;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 
 /**
@@ -34,8 +35,9 @@ public class CartTraceTest extends CartTraceScenarios {
     }
 
     @Override
-    public void theCartTotalShouldBe$p1(Double expected) {
-        // The page renders the total to two decimals; format to match rather than parse the DOM.
-        PlaywrightAssertions.assertThat(page().locator("#total")).hasText(String.format("%.2f", expected));
+    public void theCartTotalShouldBe$p1(BigDecimal expected) {
+        // The page renders the total to two decimals, as the spec writes it: "1.50" arrives as a BigDecimal that
+        // keeps its zero, so its plain text matches the page as is.
+        PlaywrightAssertions.assertThat(page().locator("#total")).hasText(expected.toPlainString());
     }
 }

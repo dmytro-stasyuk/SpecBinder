@@ -2,6 +2,8 @@ package dev.specbinder.examples.gettingstarted.rules;
 
 import specs.ShoppingCartScenarios;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,11 +17,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 public class ShoppingCartTest extends ShoppingCartScenarios {
 
-    private static final double FREE_SHIPPING_THRESHOLD = 50.00;
-    private static final double SHIPPING_COST = 5.99;
+    private static final BigDecimal FREE_SHIPPING_THRESHOLD = new BigDecimal("50.00");
+    private static final BigDecimal SHIPPING_COST = new BigDecimal("5.99");
     private static final Map<String, Integer> ACTIVE_DISCOUNT_CODES = Map.of("SAVE10", 10);
 
-    private double subtotal;
+    private BigDecimal subtotal = BigDecimal.ZERO;
     private boolean empty = true;
     private String display;
     private String banner;
@@ -27,12 +29,12 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
 
     @Override
     public void iHaveAnEmptyShoppingCart() {
-        subtotal = 0;
+        subtotal = BigDecimal.ZERO;
         empty = true;
     }
 
     @Override
-    public void myCartSubtotalIs$p1(Double amount) {
+    public void myCartSubtotalIs$p1(BigDecimal amount) {
         subtotal = amount;
         empty = false;
     }
@@ -43,7 +45,7 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
             display = "Your cart is empty";
             return;
         }
-        banner = subtotal >= FREE_SHIPPING_THRESHOLD
+        banner = subtotal.compareTo(FREE_SHIPPING_THRESHOLD) >= 0
                 ? "Free shipping"
                 : "Shipping: " + SHIPPING_COST;
     }
@@ -55,7 +57,8 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
             message = "Invalid discount code";
             return;
         }
-        subtotal = subtotal * (100 - percentage) / 100;
+        subtotal = subtotal.multiply(BigDecimal.valueOf(100 - percentage))
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
 
     @Override
@@ -69,8 +72,8 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
     }
 
     @Override
-    public void theCartSubtotalShouldBe$p1(Double expectedSubtotal) {
-        assertEquals(expectedSubtotal, subtotal, 0.001);
+    public void theCartSubtotalShouldBe$p1(BigDecimal expectedSubtotal) {
+        assertEquals(expectedSubtotal, subtotal);
     }
 
     @Override

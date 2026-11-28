@@ -189,12 +189,12 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
             // Pass 1: Collect data table metadata for LIST_OF_OBJECT_PARAMS option
             DataTableCollector dataTableCollector = null;
             if ("LIST_OF_OBJECT_PARAMS".equals(options.getDataTableParameterType())) {
-                dataTableCollector = new DataTableCollector();
+                dataTableCollector = new DataTableCollector(options.isAlwaysUseBigDecimal());
                 // The cells of composite steps can have types known from their parent step or sub-steps
                 CompositeStepTypeResolver compositeStepTypes = null;
                 if (options.isEnableCompositeSteps()) {
                     compositeStepTypes = new CompositeStepTypeResolver(processingEnv, options, annotatedClass);
-                    compositeStepTypes.resolve(CompositeStepTypeResolver.stepListsOf(generatedSpecs));
+                    compositeStepTypes.resolveFeatures(generatedSpecs);
                 }
                 for (Feature spec : generatedSpecs) {
                     collectDataTableMetadata(spec, dataTableCollector, compositeStepTypes);

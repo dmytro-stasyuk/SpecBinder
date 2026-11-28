@@ -2,6 +2,8 @@ package dev.specbinder.examples.goingfurther.reporter;
 
 import org.junit.jupiter.api.Assumptions;
 
+import java.math.BigDecimal;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -23,16 +25,16 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
 
     @Override
     public void iHaveANewCart() {
-        cart.setSubtotal(0.0);
+        cart.setSubtotal(BigDecimal.ZERO);
     }
 
     @Override
-    public void iHaveACartWithSubtotal$p1(Double subtotal) {
+    public void iHaveACartWithSubtotal$p1(BigDecimal subtotal) {
         cart.setSubtotal(subtotal);
     }
 
     @Override
-    public void iAddAnItemPriced$p1WithQuantity$p2(Double unitPrice, Integer quantity) {
+    public void iAddAnItemPriced$p1WithQuantity$p2(BigDecimal unitPrice, Integer quantity) {
         cart.addItem(unitPrice, quantity);
     }
 
@@ -42,8 +44,8 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
     }
 
     @Override
-    public void theCartTotalShouldBe$p1(Double expected) {
-        assertEquals(expected, cart.subtotal(), 0.001);
+    public void theCartTotalShouldBe$p1(BigDecimal expected) {
+        assertEquals(expected, cart.subtotal());
     }
 
     @Override

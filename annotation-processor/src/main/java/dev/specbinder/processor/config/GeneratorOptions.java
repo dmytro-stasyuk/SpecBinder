@@ -211,6 +211,13 @@ public class GeneratorOptions {
     private final StripBetweenPattern[] stripBetweenPatterns;
 
     /**
+     * If set to true, every decimal number in the spec files is typed BigDecimal: step values, data table columns and
+     * Examples columns. Default is {@code false} — a decimal is a Double unless it ends in a zero, which makes it a
+     * BigDecimal. Step methods and row types written by hand keep their types either way.
+     */
+    private final boolean alwaysUseBigDecimal;
+
+    /**
      * Default options
      */
     public GeneratorOptions() {
@@ -243,6 +250,7 @@ public class GeneratorOptions {
         this.skipUnchangedSpecs = false;
         this.stripPatterns = new String[]{};
         this.stripBetweenPatterns = new StripBetweenPattern[]{};
+        this.alwaysUseBigDecimal = false;
     }
 
     /**
@@ -307,7 +315,8 @@ public class GeneratorOptions {
             int maxStringLiteralBytes,
             boolean skipUnchangedSpecs,
             String[] stripPatterns,
-            StripBetweenPattern[] stripBetweenPatterns
+            StripBetweenPattern[] stripBetweenPatterns,
+            boolean alwaysUseBigDecimal
     ) {
         this.shouldBeAbstract = shouldBeAbstract;
         this.classSuffixIfConcrete = classSuffixIfConcrete;
@@ -340,6 +349,7 @@ public class GeneratorOptions {
         this.stripPatterns = stripPatterns == null ? new String[]{} : stripPatterns;
         this.stripBetweenPatterns =
                 stripBetweenPatterns == null ? new StripBetweenPattern[]{} : stripBetweenPatterns;
+        this.alwaysUseBigDecimal = alwaysUseBigDecimal;
     }
 
 }

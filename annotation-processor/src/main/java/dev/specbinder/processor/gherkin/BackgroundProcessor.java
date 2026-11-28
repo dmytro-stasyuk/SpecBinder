@@ -109,7 +109,8 @@ class BackgroundProcessor implements LoggingSupport, OptionsSupport, BaseTypeSup
             }
             Step scenarioStep = (Step) stepGroup;
 
-            StepProcessor stepProcessor = new StepProcessor(processingEnv, options, dataTableCollector, enumImportCollector, baseType);
+            StepProcessor stepProcessor = new StepProcessor(processingEnv, options, dataTableCollector, enumImportCollector,
+                    baseType, preComputedStepTypes);
             MethodSpec stepMethodSpec = stepProcessor.processStep(scenarioStep, backgroundMethodBuilder, backgroundStepsMethodSpecs, resolvedStepKeywords);
             backgroundStepsMethodSpecs.add(stepMethodSpec);
             allResolvedExtras.addAll(stepProcessor.getResolvedExtras());

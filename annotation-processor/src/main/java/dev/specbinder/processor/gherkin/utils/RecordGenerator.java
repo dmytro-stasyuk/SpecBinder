@@ -4,6 +4,7 @@ import com.squareup.javapoet.*;
 import dev.specbinder.processor.utils.ParameterNamingUtils;
 
 import javax.lang.model.element.Modifier;
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -93,6 +94,7 @@ public class RecordGenerator {
             case "Integer" -> ClassName.get(Integer.class);
             case "Long" -> ClassName.get(Long.class);
             case "Double" -> ClassName.get(Double.class);
+            case "BigDecimal" -> ClassName.get(BigDecimal.class);
             case "Character" -> ClassName.get(Character.class);
             default -> ClassName.get(String.class);
         };

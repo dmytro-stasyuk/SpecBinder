@@ -19,13 +19,23 @@ public class DataTableCollector {
     // method name
     private final Map<String, String> compositeStepRecordNames = new HashMap<>();
 
+    // Whether every decimal column is typed BigDecimal, rather than only one with a decimal ending in a zero
+    private final boolean alwaysUseBigDecimal;
+
     /**
      * Constructs a new DataTableCollector.
      */
     public DataTableCollector() {
-        /**
-         * default constructor
-         */
+        this(false);
+    }
+
+    /**
+     * Constructs a new DataTableCollector.
+     *
+     * @param alwaysUseBigDecimal whether every decimal column is typed BigDecimal
+     */
+    public DataTableCollector(boolean alwaysUseBigDecimal) {
+        this.alwaysUseBigDecimal = alwaysUseBigDecimal;
     }
 
     /**
@@ -292,14 +302,14 @@ public class DataTableCollector {
      * Returns the type of a column from the values of its cells and the known types of its other cells: the known type
      * when the cells agree on one type, String otherwise.
      */
-    private static String columnType(List<String> values, Set<String> knownTypes) {
+    private String columnType(List<String> values, Set<String> knownTypes) {
         if (knownTypes.isEmpty()) {
-            return TypeInferenceUtils.inferTypeForColumn(values);
+            return TypeInferenceUtils.inferTypeForColumn(values, alwaysUseBigDecimal);
         }
         Set<String> types = new LinkedHashSet<>(knownTypes);
         // Empty cells become null, so they don't decide the type
         if (values.stream().anyMatch(value -> !value.isEmpty())) {
-            types.add(TypeInferenceUtils.inferTypeForColumn(values));
+            types.add(TypeInferenceUtils.inferTypeForColumn(values, alwaysUseBigDecimal));
         }
         return types.size() == 1 ? types.iterator().next() : "String";
     }
@@ -437,7 +447,7 @@ public class DataTableCollector {
 
         // Infer type from the combined values
         if (!allValuesForInference.isEmpty()) {
-            return TypeInferenceUtils.inferTypeForColumn(allValuesForInference);
+            return TypeInferenceUtils.inferTypeForColumn(allValuesForInference, alwaysUseBigDecimal);
         }
 
         // Default to String if unable to infer

@@ -56,6 +56,19 @@ public final class DomainValueObjectFactoryResolver {
      * rules cannot pick exactly one factory method
      */
     public static Resolution resolve(TypeMirror targetType, String inferredColumnTypeName) {
+        return resolve(targetType, inferredColumnTypeName, false);
+    }
+
+    /**
+     * Attempts to resolve a static factory method on {@code targetType} suitable for wrapping a cell value, with a
+     * factory taking a BigDecimal picked first for a decimal when {@code preferBigDecimal} is set.
+     *
+     * @param targetType             the declared field type of the parameter class
+     * @param inferredColumnTypeName the inferred Gherkin column type name, or {@code null} when not available
+     * @param preferBigDecimal       whether a decimal picks a factory taking a BigDecimal over one taking a double
+     * @return the resolved factory method, or {@code null} when none can be picked
+     */
+    public static Resolution resolve(TypeMirror targetType, String inferredColumnTypeName, boolean preferBigDecimal) {
         if (targetType == null || targetType.getKind() != TypeKind.DECLARED) {
             return null;
         }
@@ -79,6 +92,19 @@ public final class DomainValueObjectFactoryResolver {
         if (suitableFactories.size() == 1) {
             ExecutableElement single = suitableFactories.get(0);
             return new Resolution(single, single.getParameters().get(0).asType());
+        }
+
+        if (preferBigDecimal && "BigDecimal".equals(inferredColumnTypeName)) {
+            List<ExecutableElement> bigDecimalFactories = new ArrayList<>();
+            for (ExecutableElement factory : suitableFactories) {
+                if ("java.math.BigDecimal".equals(factory.getParameters().get(0).asType().toString())) {
+                    bigDecimalFactories.add(factory);
+                }
+            }
+            if (bigDecimalFactories.size() == 1) {
+                ExecutableElement picked = bigDecimalFactories.get(0);
+                return new Resolution(picked, picked.getParameters().get(0).asType());
+            }
         }
 
         List<ExecutableElement> matchingByInferredType = new ArrayList<>();
@@ -147,7 +173,9 @@ public final class DomainValueObjectFactoryResolver {
             case "Boolean" -> kind == TypeKind.BOOLEAN || "java.lang.Boolean".equals(typeName);
             case "Integer" -> kind == TypeKind.INT || "java.lang.Integer".equals(typeName);
             case "Long" -> kind == TypeKind.LONG || "java.lang.Long".equals(typeName);
-            case "Double" -> kind == TypeKind.DOUBLE || "java.lang.Double".equals(typeName);
+            // A BigDecimal decimal picks a factory taking a double like any other decimal, unless one taking a
+            // BigDecimal is preferred
+            case "Double", "BigDecimal" -> kind == TypeKind.DOUBLE || "java.lang.Double".equals(typeName);
             case "Character" -> kind == TypeKind.CHAR || "java.lang.Character".equals(typeName);
             case "String" -> "java.lang.String".equals(typeName);
             default -> false;

@@ -101,6 +101,7 @@ public class Gherkin2JUnitOptionsResolver {
         boolean skipUnchangedSpecs = false;
         String[] stripPatterns = new String[]{};
         StripBetweenPattern[] stripBetweenPatterns = new StripBetweenPattern[]{};
+        boolean alwaysUseBigDecimal = false;
         // merged keyword by keyword rather than replaced, so each class's entries are kept until all are read
         List<List<KeywordSynonyms.Entry>> declaredKeywordSynonyms = new ArrayList<>();
 
@@ -247,6 +248,9 @@ public class Gherkin2JUnitOptionsResolver {
                     case "skipUnchangedSpecs":
                         skipUnchangedSpecs = (Boolean) value;
                         break;
+                    case "alwaysUseBigDecimal":
+                        alwaysUseBigDecimal = (Boolean) value;
+                        break;
                     case "stripPatterns":
                         if (value instanceof List<?> list) {
                             stripPatterns = toStringArray(list);
@@ -292,7 +296,8 @@ public class Gherkin2JUnitOptionsResolver {
                 maxStringLiteralBytes,
                 skipUnchangedSpecs,
                 stripPatterns,
-                stripBetweenPatterns
+                stripBetweenPatterns,
+                alwaysUseBigDecimal
         );
     }
 
@@ -439,7 +444,8 @@ public class Gherkin2JUnitOptionsResolver {
                 options.maxStringLiteralBytes(),
                 options.skipUnchangedSpecs(),
                 options.stripPatterns(),
-                toStripBetweenPatterns(options.stripBetweenPatterns())
+                toStripBetweenPatterns(options.stripBetweenPatterns()),
+                options.alwaysUseBigDecimal()
         );
     }
 }

@@ -2,6 +2,7 @@ package dev.specbinder.examples.gettingstarted.stepreuse;
 
 import specs.ShoppingCartScenarios;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,7 +24,7 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
     }
 
     @Override
-    public void iAdd$p1WithQuantity$p2AndUnitPrice$p3(String name, Integer quantity, Double unitPrice) {
+    public void iAdd$p1WithQuantity$p2AndUnitPrice$p3(String name, Integer quantity, BigDecimal unitPrice) {
         cart.add(new CartItem(name, quantity, unitPrice));
     }
 
@@ -39,12 +40,12 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
 
     @Override
     public void theCartSubtotalShouldBe$p1(Double expectedSubtotal) {
-        double subtotal = cart.stream()
-                .mapToDouble(item -> item.quantity * item.unitPrice)
-                .sum();
-        assertEquals(expectedSubtotal, subtotal, 0.001);
+        BigDecimal subtotal = cart.stream()
+                .map(item -> item.unitPrice.multiply(BigDecimal.valueOf(item.quantity)))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(expectedSubtotal, subtotal.doubleValue(), 0.001);
     }
 
-    record CartItem(String name, int quantity, double unitPrice) {
+    record CartItem(String name, int quantity, BigDecimal unitPrice) {
     }
 }

@@ -1,5 +1,6 @@
 package dev.specbinder.examples.commonusecases.outlineparameters;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,10 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class ShoppingCartTest extends ShoppingCartScenarios {
 
-    private static final Map<String, Double> CATALOGUE_PRICES = Map.of(
-            "Wireless Mouse", 29.99,
-            "USB-C Cable", 8.99,
-            "Laptop Stand", 35.00);
+    private static final Map<String, BigDecimal> CATALOGUE_PRICES = Map.of(
+            "Wireless Mouse", new BigDecimal("29.99"),
+            "USB-C Cable", new BigDecimal("8.99"),
+            "Laptop Stand", new BigDecimal("35.00"));
     private static final Map<String, Promotion> PROMOTIONS = Map.of(
             "Wireless Mouse", new Promotion("SPRING10", 10),
             "Laptop Stand", new Promotion("BUNDLE20", 20));
@@ -47,7 +48,8 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
         String product = jsonField(payload, "product");
         int quantity = Integer.parseInt(jsonField(payload, "quantity"));
         assertTrue(cart.contains(product), "Ordered product is not in the cart: " + product);
-        orderLines.add(new LinesParam(product, quantity, quantity * CATALOGUE_PRICES.get(product)));
+        orderLines.add(new LinesParam(product, quantity,
+                CATALOGUE_PRICES.get(product).multiply(BigDecimal.valueOf(quantity))));
     }
 
     @Override
@@ -58,7 +60,7 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
             LinesParam actual = orderLines.get(i);
             assertEquals(expected.product(), actual.product());
             assertEquals(expected.quantity(), actual.quantity());
-            assertEquals(expected.lineTotal(), actual.lineTotal(), 0.001);
+            assertEquals(expected.lineTotal(), actual.lineTotal());
         }
     }
 

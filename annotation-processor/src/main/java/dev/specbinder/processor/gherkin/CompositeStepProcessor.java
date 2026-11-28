@@ -26,6 +26,8 @@ import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.*;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -128,7 +130,11 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
         List<TypeName> parameterTypes = new ArrayList<>();
         List<String> parameterNames = new ArrayList<>();
         List<Class<?>> valueClasses = new ArrayList<>();
-        List<String> parentArguments = new ArrayList<>();
+        List<CodeBlock> parentArguments = new ArrayList<>();
+        Set<Integer> valuesPlacedInText = new HashSet<>();
+        for (Step subStep : subSteps) {
+            valuesPlacedInText.addAll(CompositeStepTypeResolver.parentValuesPlacedInText(subStep));
+        }
         for (int i = 0; i < parameterValues.size(); i++) {
             // In a Scenario Outline, a value that is an Examples placeholder passes the test method's parameter
             int scenarioParameterIndex = scenarioParameterIndex(parameterValues.get(i), scenarioParameterNames);
@@ -138,24 +144,39 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
                 valueType = TypeName.get(baseParameterType);
                 valueClasses.add(CompositeStepTypeResolver.classOf(baseParameterType));
             } else {
+                // An Examples column filling the value is typed with it, unless it holds an enum's constants
                 Class<?> valueClass;
-                if (scenarioParameterIndex >= 0 && scenarioParameterTypes != null
+                boolean enumColumn = scenarioParameterIndex >= 0 && enumParameterTypes != null
+                        && enumParameterTypes.containsKey(scenarioParameterIndex);
+                if (preComputedTypes != null && !enumColumn) {
+                    valueClass = preComputedTypes.get(i);
+                } else if (scenarioParameterIndex >= 0 && scenarioParameterTypes != null
                         && scenarioParameterIndex < scenarioParameterTypes.size()) {
                     valueClass = scenarioParameterTypes.get(scenarioParameterIndex);
-                } else if (preComputedTypes != null) {
-                    valueClass = preComputedTypes.get(i);
                 } else {
-                    valueClass = ParameterConversionUtils.inferType(parameterValues.get(i));
+                    valueClass = ParameterConversionUtils.inferType(parameterValues.get(i), getOptions().isAlwaysUseBigDecimal());
                 }
                 valueType = ClassName.get(valueClass);
                 valueClasses.add(valueClass);
             }
             parameterTypes.add(valueType);
             parameterNames.add("p" + (i + 1));
-            // A literal that can't be converted to the value's type is passed as written and fails to compile
+            // A literal that can't be converted to the value's type is passed as written and fails to compile, and so
+            // does a value a sub-step places in its text that the base class method takes as a type writing it
+            // differently: a decimal ending in a zero taken as a Double, which would write 10.60 as 10.6, is passed as
+            // a BigDecimal, and another number, like "1.50e3" taken as a Double, which would write 1500.0, as a String
+            String value = parameterValues.get(i);
+            boolean placedInBaseMethodText = baseCompositeMethod != null && valuesPlacedInText.contains(i + 1);
+            boolean decimalChangedInText = placedInBaseMethodText
+                    && ParameterConversionUtils.isDecimalEndingInZero(value)
+                    && (valueClasses.get(i) == Double.class || valueClasses.get(i) == Float.class);
+            boolean numberChangedInText = placedInBaseMethodText && !ParameterConversionUtils.writtenUnchanged(value,
+                    decimalChangedInText ? BigDecimal.class : valueClasses.get(i));
             parentArguments.add(scenarioParameterIndex >= 0
-                    ? testMethodParameterNames.get(scenarioParameterIndex)
-                    : convertToLiteral(valueType, parameterValues.get(i)));
+                    ? CodeBlock.of("$L", testMethodParameterNames.get(scenarioParameterIndex))
+                    : numberChangedInText ? CodeBlock.of("$S", value)
+                    : decimalChangedInText ? CodeBlock.of("new $T($S)", BigDecimal.class, value)
+                    : convertToLiteral(valueType, value));
         }
 
         // The parent step's data table is passed on after its values, as dataTable
@@ -171,7 +192,11 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             parameterTypes.add(ClassName.get(String.class));
             parameterNames.add(DOC_STRING_REFERENCE_NAME);
         }
-        ParentStep parent = new ParentStep(valueClasses, parentDataTable, hasDocString);
+        List<Class<?>> typesKeptAsText = baseCompositeMethod == null
+                ? preComputedStepTypes.get(CompositeStepTypeResolver.typesKeptAsTextKey(compositeMethodName))
+                : null;
+        ParentStep parent = new ParentStep(valueClasses, parentDataTable, hasDocString, baseCompositeMethod == null,
+                typesKeptAsText);
 
         // Generate composite method
         MethodSpec compositeMethod = generateCompositeMethod(parentStep, compositeMethodName, stepPattern,
@@ -212,8 +237,10 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             validateReferences(subStep, parent);
 
             // Use StepProcessor for sub-steps; a quoted reference alone is a parameter of the referred value's type,
-            // and references in the sub-step's values and data table cells become Java expressions
-            StepProcessor stepProcessor = new StepProcessor(processingEnv, options, dataTableCollector, enumImportCollector, baseType);
+            // and references in the sub-step's values and data table cells become Java expressions; a sub-step's
+            // step method is typed across all its uses, like any step method
+            StepProcessor stepProcessor = new StepProcessor(processingEnv, options, dataTableCollector, enumImportCollector,
+                    baseType, preComputedStepTypes);
 
             // A sub-step taking "<$dataTable>" is generated like the same step written with the parent step's data
             // table as its own, and is called with the data table its lambda receives
@@ -305,8 +332,22 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
      * @param valueClasses the types of the parent step's values
      * @param dataTable the parent step's data table, or null when it has none
      * @param hasDocString whether the parent step has a DocString
+     * @param valuesTypedByGenerator whether the generator typed the parent step's values, rather than a composite step
+     *                               method in the base class
+     * @param typesKeptAsText the types the parent step's values would have if a sub-step's text didn't keep them
+     *                        Strings, with null for a value not kept a String, or null when none is
      */
-    private record ParentStep(List<Class<?>> valueClasses, ParentDataTable dataTable, boolean hasDocString) {
+    private record ParentStep(List<Class<?>> valueClasses, ParentDataTable dataTable, boolean hasDocString,
+                              boolean valuesTypedByGenerator, List<Class<?>> typesKeptAsText) {
+
+        /**
+         * Returns the type the parent step's value would have if a sub-step's text didn't keep it a String, or null.
+         */
+        Class<?> typeKeptAsText(int valueNumber) {
+            return typesKeptAsText != null && valueNumber <= typesKeptAsText.size()
+                    ? typesKeptAsText.get(valueNumber - 1)
+                    : null;
+        }
     }
 
     /**
@@ -429,6 +470,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             case "Integer" -> Integer.class;
             case "Long" -> Long.class;
             case "Double" -> Double.class;
+            case "BigDecimal" -> BigDecimal.class;
             case "Character" -> Character.class;
             default -> String.class;
         };
@@ -607,7 +649,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             MethodSpec.Builder scenarioMethodBuilder,
             Step parentStep,
             String compositeMethodName,
-            List<String> parentArguments,
+            List<CodeBlock> parentArguments,
             CodeBlock dataTableOrDocStringArgument,
             List<String> lambdaParameterNames,
             List<Step> subSteps,
@@ -624,7 +666,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
         CodeBlock.Builder callBuilder = CodeBlock.builder();
         callBuilder.add("$[");
         callBuilder.add("$L(", compositeMethodName);
-        callBuilder.add("$L", String.join(", ", parentArguments));
+        callBuilder.add(CodeBlock.join(parentArguments, ", "));
         if (dataTableOrDocStringArgument != null) {
             callBuilder.add("$L", dataTableOrDocStringArgument);
         }
@@ -682,8 +724,18 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
         public StepProcessor.ValueExpression expressionFor(String value) {
             Matcher wholeReference = referencePattern.matcher(value);
             if (wholeReference.matches() && wholeReference.group("escape") == null) {
-                return new StepProcessor.ValueExpression(
-                        CodeBlock.of("$L", resolveReference(wholeReference, subStep, parent).expression()), false);
+                ResolvedReference resolved = resolveReference(wholeReference, subStep, parent);
+                // A decimal the generator keeps a BigDecimal for its text goes to a double as its double value, and a
+                // number it keeps a String for its text goes to a number type parsed
+                Matcher valueName = parentValueNamePattern.matcher(wholeReference.group("name"));
+                boolean parentValue = parent.valuesTypedByGenerator() && valueName.matches()
+                        && wholeReference.group("rowNumber") == null;
+                boolean keptDecimal = parentValue && resolved.type() == BigDecimal.class;
+                Class<?> typeKeptAsText = parentValue && resolved.type() == String.class
+                        ? parent.typeKeptAsText(Integer.parseInt(valueName.group("number")))
+                        : null;
+                return new StepProcessor.ValueExpression(CodeBlock.of("$L", resolved.expression()), false, keptDecimal,
+                        typeKeptAsText);
             }
             TextReplacement replacement = replaceReferences(value, false);
             if (replacement == null) {
@@ -744,8 +796,9 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             }
             result.append(text.substring(from));
 
-            // The parent step's DocString goes in last, so that no other replacement changes the text it brings in
-            String callStart = inTextBlock ? "\n" : "";
+            // The parent step's DocString goes in last, so that no other replacement changes the text it brings in;
+            // each call goes on a line of its own below the text
+            String callStart = "\n";
             String docStringReference = "<$" + DOC_STRING_REFERENCE_NAME + ">";
             CodeBlock.Builder calls = CodeBlock.builder();
             for (Map.Entry<String, ResolvedReference> resolved : references.entrySet()) {
@@ -773,7 +826,8 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
          */
         private static void addReplacementCall(CodeBlock.Builder calls, String callStart, String reference,
                                                ResolvedReference resolved, Set<String> keptEscapes) {
-            String value = resolved.type() == String.class ? resolved.expression() : resolved.expression() + ".toString()";
+            String value = resolved.type() == String.class ? resolved.expression()
+                    : resolved.expression() + (resolved.type() == BigDecimal.class ? ".toPlainString()" : ".toString()");
             if (keptEscapes.contains(reference)) {
                 calls.add(callStart + ".replaceAll($S, $T.quoteReplacement($L))",
                         "(?<!\\\\)" + escapeForRegex(reference), Matcher.class, value);
@@ -1001,11 +1055,44 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
 
     /**
      * Converts a string value to the appropriate Java literal based on the target type.
-     * For example: "120" -> 120 for Integer, "true" -> true for Boolean, "Alice" -> "Alice" for String
+     * For example: "120" -> 120 for Integer, "true" -> true for Boolean, "10.60" -> new BigDecimal("10.60") for
+     * BigDecimal, "Alice" -> "Alice" for String
      */
-    private String convertToLiteral(TypeName typeName, String value) {
+    private CodeBlock convertToLiteral(TypeName typeName, String value) {
         String typeString = typeName.toString();
 
+        // A whole number written with leading zeros is text, passed as written whatever the type: a number parameter
+        // taking it fails to compile, rather than getting the number without its zeros
+        if (ParameterConversionUtils.hasLeadingZeros(value)) {
+            return quotedLiteral(value);
+        }
+
+        if (typeString.equals("java.math.BigDecimal")) {
+            try {
+                new BigDecimal(value);
+                return CodeBlock.of("new $T($S)", BigDecimal.class, value);
+            } catch (NumberFormatException e) {
+                return quotedLiteral(value);
+            }
+        } else if (typeString.equals("java.math.BigInteger")) {
+            try {
+                new BigInteger(value);
+                return CodeBlock.of("new $T($S)", BigInteger.class, value);
+            } catch (NumberFormatException e) {
+                return quotedLiteral(value);
+            }
+        }
+        return CodeBlock.of("$L", convertToSimpleLiteral(typeString, value));
+    }
+
+    private static CodeBlock quotedLiteral(String value) {
+        return CodeBlock.of("$L", "\"" + escapeForJavaStringLiteral(value) + "\"");
+    }
+
+    /**
+     * Converts a string value to a literal of a primitive type, its wrapper or String.
+     */
+    private static String convertToSimpleLiteral(String typeString, String value) {
         // Handle primitive and wrapper types
         if (typeString.equals("int") || typeString.equals("java.lang.Integer")) {
             try {

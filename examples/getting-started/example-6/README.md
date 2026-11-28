@@ -6,7 +6,7 @@ Demonstrates how `Scenario Outline` with `Examples` tables maps to JUnit `@Param
 
 - `Scenario Outline` → `@ParameterizedTest` (instead of `@Test`)
 - `Examples` table rows → `@CsvSource(textBlock = ...)` data
-- Placeholders (`<name>`, `<price>`) → test method parameters
+- Placeholders in double quotes (`"<name>"`, `"<price>"`) → test method parameters
 - Column headers → parameter names (sanitized to valid Java identifiers, e.g. `expected subtotal` → `expectedSubtotal`)
 - Type inference from cell values across all rows
 - Multiple `Examples` blocks → separate repeatable `@CsvSource` annotations
@@ -19,7 +19,7 @@ Demonstrates how `Scenario Outline` with `Examples` tables maps to JUnit `@Param
 |---------|-------|
 | `Scenario Outline:` | `@ParameterizedTest` |
 | `Examples:` table | `@CsvSource(textBlock = ...)` |
-| `<placeholder>` in steps | Method parameter variable |
+| `"<placeholder>"` in steps | Method parameter variable |
 | Column header | Parameter name |
 | Table rows | Test iterations |
 
@@ -54,8 +54,8 @@ ShoppingCartFeature.java          (marker class, @Gherkin2JUnit)
                 """
 )
 @DisplayName("Scenario Outline: Subtotal updates when quantity changes")
-public void scenario_1(String name, Integer startQty, Double price,
-                       Integer newQty, Double expectedSubtotal) {
+public void scenario_1(String name, Integer startQty, BigDecimal price,
+                       Integer newQty, BigDecimal expectedSubtotal) {
     myCartContains$p1WithQuantity$p2AndUnitPrice$p3(name, startQty, price);
     iChangeTheQuantityTo$p1(newQty);
     theCartSubtotalShouldBe$p1(expectedSubtotal);

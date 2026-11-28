@@ -1,5 +1,7 @@
 package dev.specbinder.examples.commonusecases.tddworkflow;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,21 +17,22 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
 
     private static final Map<String, Integer> ACTIVE_DISCOUNT_CODES = Map.of("SAVE10", 10);
 
-    private double subtotal;
+    private BigDecimal subtotal;
 
     @Override
-    public void myCartSubtotalIs$p1(Double amount) {
+    public void myCartSubtotalIs$p1(BigDecimal amount) {
         subtotal = amount;
     }
 
     @Override
     public void iApplyDiscountCode$p1(String code) {
         int percentage = ACTIVE_DISCOUNT_CODES.get(code);
-        subtotal = subtotal * (100 - percentage) / 100;
+        subtotal = subtotal.multiply(BigDecimal.valueOf(100 - percentage))
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
 
     @Override
-    public void theCartSubtotalShouldBe$p1(Double expectedSubtotal) {
-        assertEquals(expectedSubtotal, subtotal, 0.001);
+    public void theCartSubtotalShouldBe$p1(BigDecimal expectedSubtotal) {
+        assertEquals(expectedSubtotal, subtotal);
     }
 }

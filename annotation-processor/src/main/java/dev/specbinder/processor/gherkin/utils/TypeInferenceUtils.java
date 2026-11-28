@@ -1,10 +1,13 @@
 package dev.specbinder.processor.gherkin.utils;
 
+import dev.specbinder.processor.utils.ParameterConversionUtils;
+
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
  * Utility class for inferring types from data table column values.
- * Follows the type precedence order: Boolean, Integer, Long, Double, Character, then String.
+ * Follows the type precedence order: Boolean, Integer, Long, BigDecimal, Double, Character, then String.
  */
 public class TypeInferenceUtils {
 
@@ -14,13 +17,32 @@ public class TypeInferenceUtils {
 
     /**
      * Infers the most specific type that can accommodate all values in a column.
-     * Type checking follows precedence order: Boolean, Integer, Long, Double, Character, then String.
+     * Type checking follows precedence order: Boolean, Integer, Long, BigDecimal, Double, Character, then String.
+     * A whole number written with leading zeros, like 0042, makes the column a String, as its zeros are part of it,
+     * and a decimal ending in a zero, like 10.60, makes it a BigDecimal, which keeps the zero.
      *
      * @param values the list of string values from a data table column
-     * @return the Java type name (e.g., "Boolean", "Integer", "Long", "Double", "Character", "String")
+     * @return the Java type name (e.g., "Boolean", "Integer", "Long", "BigDecimal", "Double", "Character", "String")
      */
     public static String inferTypeForColumn(List<String> values) {
+        return inferTypeForColumn(values, false);
+    }
+
+    /**
+     * Infers the most specific type that can accommodate all values in a column, with every decimal column typed
+     * BigDecimal when {@code alwaysUseBigDecimal} is set.
+     *
+     * @param values the list of string values from a data table column
+     * @param alwaysUseBigDecimal whether every decimal column is typed BigDecimal, rather than only one with a decimal
+     *                            ending in a zero
+     * @return the Java type name (e.g., "Boolean", "Integer", "Long", "BigDecimal", "Double", "Character", "String")
+     */
+    public static String inferTypeForColumn(List<String> values, boolean alwaysUseBigDecimal) {
         if (values == null || values.isEmpty()) {
+            return "String";
+        }
+
+        if (values.stream().anyMatch(ParameterConversionUtils::hasLeadingZeros)) {
             return "String";
         }
 
@@ -37,6 +59,11 @@ public class TypeInferenceUtils {
 
         if (allValuesAreType(values, TypeInferenceUtils::isLong)) {
             return "Long";
+        }
+
+        if ((alwaysUseBigDecimal || values.stream().anyMatch(ParameterConversionUtils::isDecimalEndingInZero))
+                && allValuesAreType(values, TypeInferenceUtils::isBigDecimal)) {
+            return "BigDecimal";
         }
 
         if (allValuesAreType(values, TypeInferenceUtils::isDouble)) {
@@ -125,6 +152,21 @@ public class TypeInferenceUtils {
     private static boolean isDouble(String value) {
         try {
             Double.parseDouble(value);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Checks if a value can be parsed as a BigDecimal.
+     *
+     * @param value the value to check
+     * @return true if the value can be parsed by new BigDecimal(), false otherwise
+     */
+    private static boolean isBigDecimal(String value) {
+        try {
+            new BigDecimal(value);
             return true;
         } catch (NumberFormatException e) {
             return false;

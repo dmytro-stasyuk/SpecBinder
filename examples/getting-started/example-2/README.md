@@ -5,7 +5,8 @@ Demonstrates how quoted values in Gherkin steps become typed Java method paramet
 ## What this demonstrates
 
 - Quoted values in steps (`"59.99"`, `"3"`, `"true"`) become method parameters
-- Automatic type inference: `"59.99"` → `Double`, `"3"` → `Integer`, `"true"` → `Boolean`, `"Wireless Headphones"` → `String`, `"Y"` → `Character`
+- Automatic type inference: `"179.97"` → `Double`, `"15.50"` → `BigDecimal`, `"3"` → `Integer`, `"true"` → `Boolean`, `"Wireless Headphones"` → `String`, `"Y"` → `Character`
+- A step used with several values takes the type that fits all of them: the unit price is `"59.99"` in one scenario and `"15.50"` in the other, so it is a `BigDecimal`
 - Parameter placeholders in method names (`$p1`, `$p2`, `$p3`)
 - Multiple parameters in a single step
 - The concrete `ShoppingCartTest` receives the values already typed and uses them directly, with no parsing
@@ -16,7 +17,8 @@ Demonstrates how quoted values in Gherkin steps become typed Java method paramet
 |---|---|
 | `"true"` / `"false"` | `Boolean` |
 | Integer literal (e.g. `"3"`) | `Integer` (or `Long` if too large) |
-| Decimal literal (e.g. `"59.99"`) | `Double` |
+| Decimal literal (e.g. `"179.97"`) | `Double` |
+| Decimal literal ending in a zero (e.g. `"15.50"`) | `BigDecimal`, which keeps the zero |
 | Single character (e.g. `"Y"`) | `Character` |
 | Everything else (e.g. `"Wireless Headphones"`) | `String` |
 
@@ -41,7 +43,7 @@ ShoppingCartFeature.java          (marker class, @Gherkin2JUnit)
 The generator produces abstract step methods like:
 
 ```java
-public abstract void myCartContains$p1WithQuantity$p2AndUnitPrice$p3(String p1, Integer p2, Double p3);
+public abstract void myCartContains$p1WithQuantity$p2AndUnitPrice$p3(String p1, Integer p2, BigDecimal p3);
 public abstract void iChangeTheQuantityTo$p1(Integer p1);
 public abstract void theCartSubtotalShouldBe$p1(Double p1);
 public abstract void theDiscountAppliedIs$p1(Boolean p1);

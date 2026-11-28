@@ -38,22 +38,22 @@ The generated class declares five abstract methods and calls them from both scen
 
 ```java
 public abstract void iHaveAnEmptyShoppingCart();
-public abstract void iAdd$p1WithQuantity$p2AndUnitPrice$p3(String p1, Integer p2, Double p3);
+public abstract void iAdd$p1WithQuantity$p2AndUnitPrice$p3(String p1, Integer p2, BigDecimal p3);
 public abstract void theCartShouldContain$p1Item(Integer p1);
 public abstract void theCartShouldContain$p1Items(Integer p1);
 public abstract void theCartSubtotalShouldBe$p1(Double p1);
 
 public void scenario_2() {
     iHaveAnEmptyShoppingCart();
-    iAdd$p1WithQuantity$p2AndUnitPrice$p3("Wireless Headphones", 1, 59.99);
-    iAdd$p1WithQuantity$p2AndUnitPrice$p3("Coffee Beans", 3, 12.50);
+    iAdd$p1WithQuantity$p2AndUnitPrice$p3("Wireless Headphones", 1, new BigDecimal("59.99"));
+    iAdd$p1WithQuantity$p2AndUnitPrice$p3("Coffee Beans", 3, new BigDecimal("12.50"));
     theCartShouldContain$p1Items(2);
     theCartSubtotalShouldBe$p1(97.49);
 }
 ```
 
 The `add` step appears three times across the two scenarios — the quoted values become arguments, so it is still
-one method. The two "should contain" steps are a different story: `item` and `items` are different words, so the
+one method, typed to fit all of them: `"12.50"` ends in a zero, so the unit price is a `BigDecimal`, which keeps it. The two "should contain" steps are a different story: `item` and `items` are different words, so the
 generator produces two methods. Settle on one wording in the spec when you want one method.
 
 ## Scenario state
@@ -67,16 +67,16 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
     private final List<CartItem> cart = new ArrayList<>();
 
     @Override
-    public void iAdd$p1WithQuantity$p2AndUnitPrice$p3(String name, Integer quantity, Double unitPrice) {
+    public void iAdd$p1WithQuantity$p2AndUnitPrice$p3(String name, Integer quantity, BigDecimal unitPrice) {
         cart.add(new CartItem(name, quantity, unitPrice));
     }
 
     @Override
     public void theCartSubtotalShouldBe$p1(Double expectedSubtotal) {
-        double subtotal = cart.stream()
-                .mapToDouble(item -> item.quantity * item.unitPrice)
-                .sum();
-        assertEquals(expectedSubtotal, subtotal, 0.001);
+        BigDecimal subtotal = cart.stream()
+                .map(item -> item.unitPrice.multiply(BigDecimal.valueOf(item.quantity)))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(expectedSubtotal, subtotal.doubleValue(), 0.001);
     }
 }
 ```

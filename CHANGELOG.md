@@ -8,14 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- Every decimal number in a spec can now be a `BigDecimal`, like `"19.99"`, not only one ending in a zero, with `@Gherkin2JUnitOptions(alwaysUseBigDecimal = true)`. Step values, data tables and Examples tables all reach the steps as exact values of one type, while whole numbers stay whole numbers and step methods written by hand keep their types.
+
 ### Changed
 
 - Composite steps are no longer experimental and can be relied on like any other option. They stay off by default and are turned on with `@Gherkin2JUnitOptions(enableCompositeSteps = true)`.
 - **⚠️ BREAKING:** A composite step's generated method now takes its sub-steps as a single lambda, `subSteps`, instead of a varargs list, so the generated code no longer causes unchecked warnings when compiled. A composite step method written by hand, in the base class or as an override, must take the single lambda too.
+- **⚠️ BREAKING:** A whole number written with leading zeros in a step, a data table or an Examples table, like `"0042"`, is now a String, as the zeros are part of the value, and a step method written by hand that takes it as a number fails to compile. It used to reach the step as the octal number 34, and `"0089"` didn't compile at all.
+- **⚠️ BREAKING:** A decimal whose last digit is a zero, like `"10.60"`, is now a `BigDecimal` in a step, a data table or an Examples table, so the step gets 10.60 as written instead of the Double 10.6. Step methods and row types that SpecBinder writes for such values take a `BigDecimal`, while a step method or row type written by hand that takes a double still gets the double.
+- **⚠️ BREAKING:** An Examples placeholder written outside double quotes, like `user <username> exists`, is now plain step text, as it is in a Scenario: it becomes part of the step method's name, and the step method doesn't receive the value. Steps relying on it need the placeholder in double quotes, like `user "<username>" exists`.
 
 ### Fixed
 
 - A step written with sub-steps in one place and without them in another now gets a regular step method for the use without sub-steps, next to its composite step method. That use used to fail at run time as not yet implemented, or the test didn't compile when it came first or when its values had different types in the two uses.
+- A step method that sub-steps call is now typed across all its uses: the values its sub-steps receive, their own values and its uses as a regular step, whatever their keyword. The composite step value or data table cell it receives takes that type too, so a sub-step given `"3"` by its parent step, while the same step elsewhere has text, now compiles with `"3"` passed as a String.
+- A step used both in a Scenario Outline and in other scenarios is now typed across all its uses, the Examples column filling it included, and the column takes that type too. A number column next to a text value elsewhere used to make the test fail to compile; the column now becomes a String, and a step method written by hand that takes an int or long gets it converted.
+- **⚠️ BREAKING:** A number placed inside a longer text, like a composite step value in a sub-step's text or an Examples value in a quoted value, now goes in as the spec writes it: `"1.50e3"` used to become `1500.0`, and `"+5"` became `5`. Such a value is now a String, so a generated step method taking it whole takes a String too, while a step method written by hand that takes it as a number gets it parsed.
 
 ### Removed
 

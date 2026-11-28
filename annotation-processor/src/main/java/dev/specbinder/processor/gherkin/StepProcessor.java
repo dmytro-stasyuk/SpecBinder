@@ -26,7 +26,9 @@ import org.junit.jupiter.api.Assumptions;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.*;
 import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,6 +75,8 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
     private static final Pattern parameterPattern = Pattern.compile("(?<parameter>(\")(?<parameterValue>([^\"\\\\]|\\\\.)*?)(\"))");
 
     /** The {@code $pN} marker standing in for a quoted parameter value in a step pattern. */
+    // The start of a line of a constructor argument of a data table row, each argument being on a line of its own
+    private static final String CONSTRUCTOR_ARGUMENT_INDENT = "\n                ";
     private static final Pattern PARAMETER_MARKER_PATTERN = Pattern.compile("\\$p(?<parameterIndex>[0-9]{1,2})");
 
     public StepProcessor(ProcessingEnvironment processingEnv, GeneratorOptions options,
@@ -235,8 +239,16 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
      *
      * @param code the Java expression, e.g. p1 or "CUST-<$p1>".replace("<$p1>", p1)
      * @param replacesReferences whether the expression replaces references in the value's text
+     * @param keptDecimal whether the expression is a decimal kept a BigDecimal for its text, which a step method in
+     *                    the base class taking a double gets as its double value
+     * @param typeKeptAsText the type a number kept a String for its text would have otherwise, like Double for
+     *                       "1.50e3", which a step method in the base class taking a number gets parsed, or null
      */
-    record ValueExpression(CodeBlock code, boolean replacesReferences) {
+    record ValueExpression(CodeBlock code, boolean replacesReferences, boolean keptDecimal, Class<?> typeKeptAsText) {
+
+        ValueExpression(CodeBlock code, boolean replacesReferences) {
+            this(code, replacesReferences, false, null);
+        }
     }
 
     /**
@@ -515,16 +527,9 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         String[] lines = stepText.trim().split("\\n");
         String stepFirstLine = lines[0].trim();
 
+        // Only quoted values are parameters: an Examples placeholder outside double quotes is plain step text
         List<String> parameterValues = new ArrayList<>();
         String stepPattern = processWithParameterPattern(stepFirstLine, parameterPattern, parameterValues);
-
-        if (scenarioParameterNames != null && !scenarioParameterNames.isEmpty()) {
-            String paramsPatternPart = StringUtils.join(scenarioParameterNames, "|");
-            Pattern scenarioParametersPattern = Pattern.compile(
-                    "(?<parameter>(?<parameterValue>(<)(" + paramsPatternPart + ")(>)))"
-            );
-            stepPattern = processWithParameterPattern(stepPattern, scenarioParametersPattern, parameterValues);
-        }
 
         String stepMethodName = MethodNamingUtils.getStepMethodName(stepPattern, step.getKeyword(), resolvedStepKeyword,
                 getOptions().isUseStepKeywordInStepMethodName());
@@ -596,7 +601,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             return "0";
         } else if (type == Long.class || type == long.class) {
             return "0";
-        } else if (type == Double.class || type == double.class) {
+        } else if (type == Double.class || type == double.class || type == BigDecimal.class) {
             return "0.0";
         } else if (type == Boolean.class || type == boolean.class) {
             return "true";
@@ -776,12 +781,25 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             ValueExpression parentStepReference = parentStepReferenceExpression(parameterValue);
             if (parentStepReference != null) {
                 // a composite sub-step's value holding references to its parent step
-                parameterValuesSB.append(placeholderFor(parentStepReference, formatArgsList));
+                boolean takenByBaseMethod = matchingBaseMethod != null && j < matchingBaseMethod.getParameterCount();
+                String parseCall = takenByBaseMethod && parentStepReference.typeKeptAsText() != null
+                        ? numberParseCall(matchingBaseMethod.getParameterType(j), parentStepReference.typeKeptAsText())
+                        : null;
+                String placeholder = placeholderFor(parentStepReference, formatArgsList);
+                parameterValuesSB.append(parseCall != null ? parseCall.replace("%s", placeholder) : placeholder);
+                if (parentStepReference.keptDecimal() && takenByBaseMethod) {
+                    parameterValuesSB.append(decimalValueCall(matchingBaseMethod.getParameterType(j)));
+                }
             } else if (scenarioParameter != null) {
                 /**
                  * no quote marks in this case as we are passing a reference to a Scenario test method parameter
                  */
-                parameterValuesSB.append(scenarioParameter);
+                String conversion = matchingBaseMethod != null && j < matchingBaseMethod.getParameterCount()
+                        && j < parameterTypes.size()
+                        ? examplesValueConversion(step, parameterValue, parameterTypes.get(j),
+                                matchingBaseMethod.getParameterType(j))
+                        : null;
+                parameterValuesSB.append(conversion != null ? conversion.formatted(scenarioParameter) : scenarioParameter);
             } else {
                 /**
                  * Check if the quoted parameter value contains embedded scenario outline placeholders
@@ -987,7 +1005,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                     if (scenarioParameterTypes != null && i < scenarioParameterTypes.size()) {
                         Class<?> paramType = scenarioParameterTypes.get(i);
                         if (paramType != String.class) {
-                            parameterValuesSB.append(testMethodParameterName).append(".toString()");
+                            parameterValuesSB.append(testMethodParameterName).append(textCall(paramType));
                         } else {
                             parameterValuesSB.append(testMethodParameterName);
                         }
@@ -1170,7 +1188,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                         if (cellValue.isEmpty()) {
                                             transformedValues.add("null");
                                         } else if (parentStepReference != null) {
-                                            transformedValues.add(placeholderFor(parentStepReference, formatArgsList));
+                                            transformedValues.add(constructorArgumentPlaceholderFor(parentStepReference, formatArgsList));
                                         } else {
                                             TypeMirror targetType = (constructorParamTypes != null && i < constructorParamTypes.size())
                                                     ? constructorParamTypes.get(i)
@@ -1196,8 +1214,8 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                 if (i > 0) {
                                     parameterValuesSB.append(",");
                                 }
-                                parameterValuesSB.append("\n                ");
-                                parameterValuesSB.append(transformedValues.get(i));
+                                parameterValuesSB.append(CONSTRUCTOR_ARGUMENT_INDENT);
+                                parameterValuesSB.append(transformedValues.get(i).replace("\n", CONSTRUCTOR_ARGUMENT_INDENT));
                             }
                             // Close parenthesis on new line
                             parameterValuesSB.append("\n        )");
@@ -1223,7 +1241,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                     if (cellValue.isEmpty()) {
                                         transformedValues.add("null");
                                     } else if (parentStepReference != null) {
-                                        transformedValues.add(placeholderFor(parentStepReference, formatArgsList));
+                                        transformedValues.add(constructorArgumentPlaceholderFor(parentStepReference, formatArgsList));
                                     } else {
                                         String transformedValue = transformCellValueWithPlaceholders(
                                                 cellValue, scenarioParameterNames, testMethodParameterNames, scenarioParameterTypes, enumParameterTypes, targetType);
@@ -1244,8 +1262,8 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                 if (i > 0) {
                                     parameterValuesSB.append(",");
                                 }
-                                parameterValuesSB.append("\n                ");
-                                parameterValuesSB.append(transformedValues.get(i));
+                                parameterValuesSB.append(CONSTRUCTOR_ARGUMENT_INDENT);
+                                parameterValuesSB.append(transformedValues.get(i).replace("\n", CONSTRUCTOR_ARGUMENT_INDENT));
                             }
                             // Close parenthesis on new line
                             parameterValuesSB.append("\n        )");
@@ -1288,7 +1306,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                         if (scenarioParameterTypes != null && i < scenarioParameterTypes.size()) {
                             Class<?> paramType = scenarioParameterTypes.get(i);
                             if (paramType != String.class) {
-                                parameterValuesSB.append(testMethodParameterName).append(".toString()");
+                                parameterValuesSB.append(testMethodParameterName).append(textCall(paramType));
                             } else {
                                 parameterValuesSB.append(testMethodParameterName);
                             }
@@ -1320,6 +1338,77 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
     }
 
     /**
+     * Returns the call that converts an Examples column's value for a parameter of a step method in the base class,
+     * with %s for the value, or null when none is needed:
+     * - a column typed BigDecimal goes to a double as its double value
+     * - a column widened to String, by another step method it fills or by a text keeping its numbers as written, goes
+     *   to a number type parsed, when its own values fit the type, as in {@link #numberParseCall}; a value written with
+     *   leading zeros isn't a number, so it is passed as a String and fails to compile
+     */
+    private String examplesValueConversion(Step step, String placeholder, Class<?> columnType, TypeMirror parameterType) {
+        if (columnType == BigDecimal.class) {
+            String decimalValueCall = decimalValueCall(parameterType);
+            return decimalValueCall.isEmpty() ? null : "%s" + decimalValueCall;
+        }
+        if (columnType != String.class || placeholder.length() < 3) {
+            return null;
+        }
+        List<Class<?>> ownType = preComputedStepTypes.get(CompositeStepTypeResolver.examplesColumnOwnTypeKey(step,
+                placeholder.substring(1, placeholder.length() - 1)));
+        return ownType != null ? numberParseCall(parameterType, ownType.getFirst()) : null;
+    }
+
+    /**
+     * Returns the call, with %s for the value, that parses a String holding numbers of the given type for a number
+     * parameter of a step method in the base class, or null when the parameter can't hold them: an int takes
+     * Integers, a long Integers and Longs, and a double or float any number.
+     */
+    private static String numberParseCall(TypeMirror parameterType, Class<?> numberType) {
+        boolean whole = numberType == Integer.class || numberType == Long.class;
+        boolean number = whole || numberType == Double.class || numberType == Float.class
+                || numberType == BigDecimal.class;
+        String typeName = parameterType.toString();
+        TypeKind kind = parameterType.getKind();
+        if ((kind == TypeKind.INT || "java.lang.Integer".equals(typeName)) && numberType == Integer.class) {
+            return "Integer.parseInt(%s)";
+        }
+        if ((kind == TypeKind.LONG || "java.lang.Long".equals(typeName)) && whole) {
+            return "Long.parseLong(%s)";
+        }
+        if ((kind == TypeKind.DOUBLE || "java.lang.Double".equals(typeName)) && number) {
+            return "Double.parseDouble(%s)";
+        }
+        if ((kind == TypeKind.FLOAT || "java.lang.Float".equals(typeName)) && number) {
+            return "Float.parseFloat(%s)";
+        }
+        return null;
+    }
+
+    /**
+     * Returns the call that writes a value of an Examples column into a text: .toPlainString() for a BigDecimal, which
+     * keeps the value as written, and .toString() for other types.
+     */
+    private static String textCall(Class<?> type) {
+        return type == BigDecimal.class ? ".toPlainString()" : ".toString()";
+    }
+
+    /**
+     * Returns the call that gives a BigDecimal as the floating point type a step method's parameter takes, or nothing
+     * for other parameter types.
+     */
+    private static String decimalValueCall(TypeMirror parameterType) {
+        return switch (parameterType.getKind()) {
+            case DOUBLE -> ".doubleValue()";
+            case FLOAT -> ".floatValue()";
+            default -> switch (parameterType.toString()) {
+                case "java.lang.Double" -> ".doubleValue()";
+                case "java.lang.Float" -> ".floatValue()";
+                default -> "";
+            };
+        };
+    }
+
+    /**
      * Returns the Java expression for a value of a composite sub-step that holds references to its parent step, or null
      * when the step isn't a sub-step or the value holds no references.
      */
@@ -1333,6 +1422,16 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
      */
     private static String placeholderFor(ValueExpression expression, List<Object> formatArgsList) {
         formatArgsList.add(expression.code());
+        return "$L";
+    }
+
+    /**
+     * Returns the format string placeholder for a value expression of a composite sub-step placed in a constructor
+     * argument of a data table row, with the expression's further lines, the calls replacing its references, indented
+     * like the argument.
+     */
+    private static String constructorArgumentPlaceholderFor(ValueExpression expression, List<Object> formatArgsList) {
+        formatArgsList.add(expression.code().toString().replace("\n", CONSTRUCTOR_ARGUMENT_INDENT));
         return "$L";
     }
 
@@ -1406,7 +1505,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             if (isEnum) {
                 result.append(paramName).append(".name()");
             } else if (paramType != String.class) {
-                result.append(paramName).append(".toString()");
+                result.append(paramName).append(textCall(paramType));
             } else {
                 result.append(paramName);
             }
@@ -1425,6 +1524,11 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
      * @return the typed literal (e.g., true, 42, 42L, 19.99, 'A', "text")
      */
     private String toLiteralForInferredType(String value, Class<?> inferredType) {
+        // A whole number written with leading zeros is text, passed as written whatever the type: a number parameter
+        // taking it fails to compile, rather than getting the number without its zeros
+        if (ParameterConversionUtils.hasLeadingZeros(value)) {
+            return "\"" + escapeForJavaStringLiteral(value) + "\"";
+        }
         if (inferredType == Boolean.class) {
             return value.toLowerCase(); // "true" or "false"
         } else if (inferredType == Integer.class || inferredType == int.class) {
@@ -1571,6 +1675,9 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         if (inferredType == Long.class || inferredType == long.class) {
             return "Long";
         }
+        if (inferredType == BigDecimal.class) {
+            return "BigDecimal";
+        }
         if (inferredType == Double.class || inferredType == double.class
                 || inferredType == Float.class || inferredType == float.class) {
             return "Double";
@@ -1607,13 +1714,17 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
      */
     private String resolveDomainValueObjectFactoryCall(String stringValue, TypeMirror targetType,
                                                        String inferredColumnTypeName) {
-        DomainValueObjectFactoryResolver.Resolution resolution =
-                DomainValueObjectFactoryResolver.resolve(targetType, inferredColumnTypeName);
+        DomainValueObjectFactoryResolver.Resolution resolution = DomainValueObjectFactoryResolver.resolve(targetType,
+                inferredColumnTypeName, getOptions().isAlwaysUseBigDecimal());
         if (resolution == null) {
             return null;
         }
         TypeElement typeElement = (TypeElement) ((DeclaredType) targetType).asElement();
         String renderedArg = ParameterConversionUtils.toLiteral(stringValue, resolution.paramType());
+        // The argument is written as new BigDecimal(...), which needs its import
+        if (enumImportCollector != null && "java.math.BigDecimal".equals(resolution.paramType().toString())) {
+            enumImportCollector.registerAdditionalImport("java.math.BigDecimal");
+        }
         registerDomainTypeImportIfNeeded(typeElement);
         return typeElement.getSimpleName().toString()
                 + "."
@@ -1801,7 +1912,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         for (int paramIndex : presentPlaceholderIndices) {
             String placeholder = "<" + scenarioParameterNames.get(paramIndex) + ">";
             String paramName = testMethodParameterNames.get(paramIndex);
-            result.append(".replaceAll(\"").append(placeholder).append("\", ");
+            result.append("\n.replaceAll(\"").append(placeholder).append("\", ");
 
             // Check if parameter type is String, if not, call .toString() or .name() for enums
             if (scenarioParameterTypes != null && paramIndex < scenarioParameterTypes.size()) {
@@ -1813,7 +1924,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                     if (isEnum) {
                         result.append(paramName).append(".name()");
                     } else {
-                        result.append(paramName).append(".toString()");
+                        result.append(paramName).append(textCall(paramType));
                     }
                 } else {
                     result.append(paramName);
@@ -1974,22 +2085,15 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         String stepPattern = processWithParameterPattern(
                 stepFirstLine, parameterPattern, parameterValues);
 
-        // Look up pre-computed widened types using the pattern before scenario parameter replacement
+        // Look up pre-computed widened types; only quoted values are parameters, so an Examples placeholder outside
+        // double quotes is plain step text
         List<Class<?>> preComputed = preComputedStepTypes.get(stepPattern);
-
-        if (scenarioParameterNames != null && !scenarioParameterNames.isEmpty()) {
-            // process scenario parameters
-            String paramsPatternPart = StringUtils.join(scenarioParameterNames, "|");
-            Pattern scenarioParametersPattern = Pattern.compile(
-                    "(?<parameter>(?<parameterValue>(<)(" + paramsPatternPart + ")(>)))"
-            );
-            stepPattern = processWithParameterPattern(stepPattern,
-                    scenarioParametersPattern,
-                    parameterValues);
-        }
 
         String stepMethodName = MethodNamingUtils.getStepMethodName(stepPattern, stepKeyword, resolvedStepKeyword,
                 getOptions().isUseStepKeywordInStepMethodName());
+        // A step method that composite sub-steps call is typed across all its uses, whatever their keyword
+        List<Class<?>> stepMethodTypes = preComputedStepTypes.get(
+                CompositeStepTypeResolver.stepMethodTypesKey(stepMethodName, parameterValues.size()));
         List<Class<?>> parameterTypes = new ArrayList<>();
         for (int i = 0; i < parameterValues.size(); i++) {
             String paramValue = parameterValues.get(i);
@@ -2010,12 +2114,14 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                     }
                 }
                 parameterTypes.add(paramType);
+            } else if (stepMethodTypes != null && i < stepMethodTypes.size() && stepMethodTypes.get(i) != null) {
+                parameterTypes.add(stepMethodTypes.get(i));
             } else if (preComputed != null && i < preComputed.size()) {
                 // Use pre-computed widened type (considers all occurrences of this step)
                 parameterTypes.add(preComputed.get(i));
             } else {
                 // For simple quoted parameters, infer the type from the value
-                Class<?> inferredType = ParameterConversionUtils.inferType(paramValue);
+                Class<?> inferredType = ParameterConversionUtils.inferType(paramValue, getOptions().isAlwaysUseBigDecimal());
                 parameterTypes.add(inferredType);
             }
         }
@@ -2209,6 +2315,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             case "Integer" -> "java.lang.Integer";
             case "Long" -> "java.lang.Long";
             case "Double" -> "java.lang.Double";
+            case "BigDecimal" -> "java.math.BigDecimal";
             case "Character" -> "java.lang.Character";
             default -> "java.lang.String";
         };

@@ -648,6 +648,8 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
                 Integer.toString(resolved.getMaxStringLiteralBytes()), Integer.toString(defaults.getMaxStringLiteralBytes()), overridden, defaulted);
         putOption("skipUnchangedSpecs",
                 fmtBool(resolved.isSkipUnchangedSpecs()), fmtBool(defaults.isSkipUnchangedSpecs()), overridden, defaulted);
+        putOption("alwaysUseBigDecimal",
+                fmtBool(resolved.isAlwaysUseBigDecimal()), fmtBool(defaults.isAlwaysUseBigDecimal()), overridden, defaulted);
     }
 
     private static void putOption(String name, String resolvedValue, String defaultValue,

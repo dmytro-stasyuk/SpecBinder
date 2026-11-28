@@ -798,6 +798,21 @@ public @interface Gherkin2JUnitOptions {
     boolean skipUnchangedSpecs() default false;
 
     /**
+     * Whether every decimal number in the spec files is typed {@code BigDecimal}.
+     * <p>
+     * When {@code false} (default): a decimal number is a {@code Double}, unless the digits after its point end in a
+     * zero, like {@code "10.60"}, which makes it a {@code BigDecimal} that keeps the zero.
+     * <p>
+     * When {@code true}: every decimal number is a {@code BigDecimal}, like {@code "19.99"} or {@code "1.5e3"}, in step
+     * values, data table columns and Examples columns alike, and a whole number used next to decimals widens to a
+     * {@code BigDecimal} too. Whole numbers on their own stay {@code Integer} or {@code Long}. A step method or row
+     * type written by hand keeps the types it declares, so a {@code double} parameter still gets a {@code double}.
+     *
+     * @return true to type every decimal number BigDecimal, false to type only decimals ending in a zero BigDecimal
+     */
+    boolean alwaysUseBigDecimal() default false;
+
+    /**
      * -- EXPERIMENTAL OPTION --
      * <br/><br/>
      * Regular expressions matching text to strip from the spec file before it is turned into test code.

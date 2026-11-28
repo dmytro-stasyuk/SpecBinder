@@ -60,7 +60,7 @@ Then the order should contain the following lines:
 ```
 
 Every cell is a placeholder, so the row is built straight from the scenario's parameters — with the
-types inferred from the `Examples` values (`Integer`, `Double`):
+types inferred from the `Examples` values (`Integer`, `BigDecimal`, as `70.00` ends in a zero):
 
 ```java
 public abstract void theOrderShouldContainTheFollowingLines(List<LinesParam> lines);

@@ -1,5 +1,7 @@
 package dev.specbinder.examples.commonusecases.datatables;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -10,13 +12,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Concrete test class that extends the generated abstract class and
  * implements each abstract step method. Every data table arrives as a
  * List of the generated Param type, so step code reads rows through typed
- * accessors — {@code product.qty()} is an Integer, {@code product.inStock()}
- * a Boolean — with no string parsing.
+ * accessors — {@code product.qty()} is an Integer, {@code product.unitPrice()}
+ * a BigDecimal, as one price ends in a zero, {@code product.inStock()} a
+ * Boolean — with no string parsing.
  */
 public class ShoppingCartTest extends ShoppingCartScenarios {
 
     private List<ProductsParam> products;
-    private double subtotal;
+    private BigDecimal subtotal;
     private List<String> outOfStockNames;
     private List<ThresholdsParam> thresholds;
     private final List<AdjustmentsParam> adjustments = new ArrayList<>();
@@ -29,13 +32,13 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
     @Override
     public void iCalculateTheSubtotal() {
         subtotal = products.stream()
-                .mapToDouble(product -> product.qty() * product.unitPrice())
-                .sum();
+                .map(product -> product.unitPrice().multiply(BigDecimal.valueOf(product.qty())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     @Override
     public void theCartSubtotalShouldBe$p1(Double expectedSubtotal) {
-        assertEquals(expectedSubtotal, subtotal, 0.001);
+        assertEquals(expectedSubtotal, subtotal.doubleValue(), 0.001);
     }
 
     @Override
@@ -68,7 +71,9 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
                     .ifPresent(threshold -> adjustments.add(new AdjustmentsParam(
                             product.name(),
                             product.unitPrice(),
-                            product.unitPrice() * (100 - threshold.discountPercent()) / 100)));
+                            product.unitPrice().multiply(BigDecimal.valueOf(100 - threshold.discountPercent()))
+                                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
+                                    .doubleValue())));
         }
     }
 
@@ -79,7 +84,7 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
             AdjustmentsParam expected = expectedAdjustments.get(i);
             AdjustmentsParam actual = adjustments.get(i);
             assertEquals(expected.name(), actual.name());
-            assertEquals(expected.originalPrice(), actual.originalPrice(), 0.001);
+            assertEquals(expected.originalPrice(), actual.originalPrice());
             assertEquals(expected.discountedPrice(), actual.discountedPrice(), 0.001);
         }
     }

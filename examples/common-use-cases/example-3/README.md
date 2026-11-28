@@ -69,7 +69,9 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
 public class CheckoutTest extends CheckoutScenarios {
     private double orderTotal;
     @Override public void iCheckOut()                              { orderTotal = subtotal(); }
-    @Override public void theOrderTotalShouldBe$p1(Double expected) { assertEquals(expected, orderTotal, 0.001); }
+    @Override public void theOrderTotalShouldBe$p1(BigDecimal expected) {
+        assertEquals(expected.doubleValue(), orderTotal, 0.001);
+    }
 }
 ```
 

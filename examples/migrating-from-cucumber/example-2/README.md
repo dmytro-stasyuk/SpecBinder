@@ -77,14 +77,14 @@ public abstract class ShoppingCartScenarios extends ShoppingCartFeature {
     }
 
     @Then("^the cart subtotal should be (?<p1>.*)$")
-    public abstract void theCartSubtotalShouldBe$p1(Double p1);
+    public abstract void theCartSubtotalShouldBe$p1(BigDecimal p1);
 
     @Test
     @DisplayName("Scenario: Apply discount code")
     public void scenario_2() {
         setupCartWithSubtotal(100.00);
         applyDiscount("SAVE10");
-        theCartSubtotalShouldBe$p1(90.00);
+        theCartSubtotalShouldBe$p1(new BigDecimal("90.00"));
     }
 }
 ```

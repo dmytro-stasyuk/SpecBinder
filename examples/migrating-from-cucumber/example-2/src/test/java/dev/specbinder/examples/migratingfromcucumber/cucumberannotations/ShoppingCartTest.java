@@ -1,5 +1,6 @@
 package dev.specbinder.examples.migratingfromcucumber.cucumberannotations;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -9,7 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Concrete test class. It implements the custom-named steps declared in ShoppingCartFeature,
  * plus theCartSubtotalShouldBe$p1 — the one step the generator emitted itself, with its
- * generated @Then annotation.
+ * generated @Then annotation. Its expected subtotal "90.00" ends in a zero, so it arrives
+ * as a BigDecimal, while the hand-written setupCartWithSubtotal keeps the Double it declares.
  */
 public class ShoppingCartTest extends ShoppingCartScenarios {
 
@@ -45,7 +47,7 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
     }
 
     @Override
-    public void theCartSubtotalShouldBe$p1(Double expectedSubtotal) {
-        assertEquals(expectedSubtotal, subtotal, 0.001);
+    public void theCartSubtotalShouldBe$p1(BigDecimal expectedSubtotal) {
+        assertEquals(expectedSubtotal.doubleValue(), subtotal, 0.001);
     }
 }

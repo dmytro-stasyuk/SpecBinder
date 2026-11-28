@@ -20,7 +20,7 @@ public class CheckoutTest extends CheckoutScenarios {
 
     @Override
     public void theShopSells(List<SellsParam> sells) {
-        sells.forEach(row -> shop.sell(row.product(), BigDecimal.valueOf(row.price())));
+        sells.forEach(row -> shop.sell(row.product(), row.price()));
     }
 
     @Override
@@ -94,8 +94,8 @@ public class CheckoutTest extends CheckoutScenarios {
     }
 
     @Override
-    public void theOrderTotalShouldBe$p1(Double total) {
-        assertEquals(BigDecimal.valueOf(total).setScale(2), order.total());
+    public void theOrderTotalShouldBe$p1(BigDecimal total) {
+        assertEquals(total.setScale(2), order.total());
     }
 
     @Override

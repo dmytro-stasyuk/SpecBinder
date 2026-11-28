@@ -26,6 +26,7 @@ import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -119,7 +120,8 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
             }
 
             // Infer types for each column in the Examples tables
-            ParameterConversionUtils.InferredColumnTypes inferredTypes = ParameterConversionUtils.inferColumnTypes(examples, baseType, processingEnv, parameterClassFieldTypes);
+            ParameterConversionUtils.InferredColumnTypes inferredTypes = ParameterConversionUtils.inferColumnTypes(examples,
+                    baseType, processingEnv, parameterClassFieldTypes, getOptions().isAlwaysUseBigDecimal());
             enumParameterTypes = inferredTypes.enumTypes;
 
             // Convert map to list for easier access in processStep
@@ -132,6 +134,13 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
 
                 // Use inferred type instead of hardcoded String.class
                 TypeName parameterType = inferredTypes.typeNames.getOrDefault(i, TypeName.get(String.class));
+
+                // A column filling a composite step's value is typed with it
+                Class<?> compositeValueColumnType =
+                        compositeValueColumnType(scenarioSteps, scenarioParameterName, preComputedStepTypes);
+                if (compositeValueColumnType != null && !inferredTypes.enumTypes.containsKey(i)) {
+                    parameterType = ClassName.get(compositeValueColumnType);
+                }
 
                 // When useQualifiedEnumConstants is true, customize the parameter type for enums
                 if (getOptions().isUseQualifiedEnumConstants() && inferredTypes.enumTypes.containsKey(i)) {
@@ -617,6 +626,24 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
     }
 
     /**
+     * Returns the type of an Examples column that fills a value of a composite step, typed with that value across the
+     * uses of the composite step, or null for a column that fills no composite step's value.
+     */
+    private static Class<?> compositeValueColumnType(List<Step> steps, String column,
+                                                     Map<String, List<Class<?>>> preComputedStepTypes) {
+        if (preComputedStepTypes == null) {
+            return null;
+        }
+        for (Step step : steps) {
+            List<Class<?>> type = preComputedStepTypes.get(CompositeStepTypeResolver.examplesColumnTypeKey(step, column));
+            if (type != null) {
+                return type.getFirst();
+            }
+        }
+        return null;
+    }
+
+    /**
      * Converts a TypeName to a Class<?> for primitive wrapper types.
      * Returns String.class for any non-primitive types.
      */
@@ -627,6 +654,7 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
             case "java.lang.Integer" -> Integer.class;
             case "java.lang.Long" -> Long.class;
             case "java.lang.Double" -> Double.class;
+            case "java.math.BigDecimal" -> BigDecimal.class;
             case "java.lang.Character" -> Character.class;
             case "java.lang.String" -> String.class;
             default -> String.class; // Fallback for unknown types

@@ -1073,10 +1073,13 @@ public void scenario_1(String name, Integer startQty, Double price, Integer newQ
 * The display name pattern `name = "Example: [{arguments}]"` makes IDE/CI output like:
   `Example: [Wireless Headphones, 1, 60.00, 2, 120.00]`, `Example: [Coffee Beans 1kg, 2, 15.50, 3, 46.50]`.
 
-#### 3) Placeholders `<…>` in steps → argument variables
+#### 3) Placeholders `"<…>"` in steps → argument variables
 
-* Each placeholder in the outline text (e.g., `<name>`, `<startQty>`, `<price>`, `<newQty>`, `<expectedSubtotal>`)
-  becomes a **method parameter** on the parameterized test.
+* Each placeholder written in double quotes in the outline text (e.g., `"<name>"`, `"<startQty>"`, `"<price>"`,
+  `"<newQty>"`, `"<expectedSubtotal>"`) becomes a **method parameter** on the parameterized test.
+
+* A placeholder written without quotes is plain step text, as in any other scenario: it becomes part of the step
+  method's name, and the step method doesn't receive the value.
 
 * Inside the test body, the generated calls **pass those variables** in left-to-right order to the step methods:
 
@@ -1102,9 +1105,9 @@ myCartSubtotalIs$p1(expectedSubtotal);
 Feature: Shopping cart totals and shipping
 
   Scenario Outline: Subtotal updates when quantity changes
-    Given my cart contains <name> with quantity <startQty> and unit price <price>
-    When I change the quantity to <newQty>
-    Then my cart subtotal is <expectedSubtotal>
+    Given my cart contains "<name>" with quantity "<startQty>" and unit price "<price>"
+    When I change the quantity to "<newQty>"
+    Then my cart subtotal is "<expectedSubtotal>"
 
     Examples:
       | name                | startQty | price | newQty | expectedSubtotal |
@@ -1154,15 +1157,15 @@ public class CartFeatureTest extends CartFeature {
     public void scenario_1(String name, Integer startqty, Double price, Integer newqty,
                            Double expectedSubtotal) {
         /**
-         * Given my cart contains <name> with quantity <startQty> and unit price <price>
+         * Given my cart contains "<name>" with quantity "<startQty>" and unit price "<price>"
          */
         myCartContains$p1WithQuantity$p2AndUnitPrice$p3(name, startqty, price);
         /**
-         * When I change the quantity to <newQty>
+         * When I change the quantity to "<newQty>"
          */
         iChangeTheQuantityTo$p1(newqty);
         /**
-         * Then my cart subtotal is <expectedSubtotal>
+         * Then my cart subtotal is "<expectedSubtotal>"
          */
         myCartSubtotalIs$p1(expectedSubtotal);
     }

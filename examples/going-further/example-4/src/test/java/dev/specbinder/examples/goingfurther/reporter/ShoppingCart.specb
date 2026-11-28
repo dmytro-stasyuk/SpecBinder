@@ -27,8 +27,8 @@ Feature: ShoppingCart
 
   Scenario Outline: Subtotal grows linearlly with quantity
     Given I have a new cart
-    When I add an item priced <unit price> with quantity <qty>
-    Then the cart total should be <expected total>
+    When I add an item priced "<unit price>" with quantity "<qty>"
+    Then the cart total should be "<expected total>"
 
     Examples:
       | qty | unit price | expected total |
