@@ -27,10 +27,7 @@ import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.*;
 import javax.lang.model.type.TypeMirror;
 import java.io.IOException;
-import java.util.Collections;
-import java.util.List;
-import java.util.OptionalLong;
-import java.util.Set;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -755,8 +752,16 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
             GeneratorOptions options,
             long inputsTimestamp) {
 
-        if (!featureTags.isEmpty()) {
-            AnnotationSpec jUnitTagsAnnotation = TagUtils.toJUnitTagsAnnotation(featureTags);
+        // A lone spec with no Scenarios or Rules gets a placeholder test (see FeatureProcessor.processFeature), and
+        // is tagged with tagForEmptySpecs after the spec's own tags
+        boolean emptySpec = !multiSpec && !hasRules && !hasScenarios;
+
+        List<String> tagNames = new ArrayList<>(TagUtils.toTagNames(featureTags));
+        if (emptySpec && StringUtils.isNotBlank(options.getTagForEmptySpecs())) {
+            tagNames.add(options.getTagForEmptySpecs());
+        }
+        if (!tagNames.isEmpty()) {
+            AnnotationSpec jUnitTagsAnnotation = TagUtils.toJUnitTagsAnnotation(tagNames.toArray(String[]::new));
             classBuilder.addAnnotation(jUnitTagsAnnotation);
         }
 
@@ -822,7 +827,7 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
                 //                .addMember("comments", "\"GWT methods have been created with failing assumptions. Copy these into the base class and implement them.\"")
                 .build()
         );
-        if (hasScenarios) {
+        if (hasScenarios || emptySpec) {
             /**
              * {@link TestMethodOrder} annotation
              */

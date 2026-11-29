@@ -333,8 +333,9 @@ public @interface Gherkin2JUnitOptions {
     String tagForEmptyRules() default "new";
 
     /**
-     * Controls how the generator handles a spec that contains neither Scenarios nor Rules, when the spec file holds
-     * several specs (several Feature keywords or their synonyms), each generated as a nested class.
+     * Controls how the generator handles a spec (a Feature, or one of its synonyms such as Ability) that contains
+     * neither Scenarios nor Rules. The generator adds a placeholder test, {@code noScenariosInSpec()}, to the generated
+     * class — or, when the spec file holds several specs, to the nested class generated for the spec.
      * <ul>
      *     <li>{@link EMPTY_ELEMENT_BEHAVIOUR#FAIL FAIL} (default) — generates a test method with
      *     {@code Assertions.fail("Feature doesn't have any scenarios")}, causing the test to fail</li>
@@ -351,9 +352,10 @@ public @interface Gherkin2JUnitOptions {
     EMPTY_ELEMENT_BEHAVIOUR emptySpecBehavior() default EMPTY_ELEMENT_BEHAVIOUR.FAIL;
 
     /**
-     * The value for JUnit's @{@link org.junit.jupiter.api.Tag} annotation that will be added to the nested class of
-     * a spec that contains neither Scenarios nor Rules, when the spec file holds several specs. By default, this is
-     * set to "new". If an empty or blank value is specified, no tag will be added.
+     * The value for JUnit's @{@link org.junit.jupiter.api.Tag} annotation that will be added to the generated class of
+     * a spec that contains neither Scenarios nor Rules — or, when the spec file holds several specs, to the nested
+     * class generated for the spec — after the spec's own tags. By default, this is set to "new". If an empty or
+     * blank value is specified, no tag will be added.
      *
      * @return the tag for empty specs
      */

@@ -43,15 +43,25 @@ public class TagUtils {
 
         AnnotationSpec.Builder annotationSpecBuilder;
 
-        List<String> tagNames = tags.stream()
-                .map(tag -> tag.getName().trim())
-                .map(tagName -> tagName.startsWith("@") ? tagName.substring(1) : tagName)
-                .toList();
+        List<String> tagNames = toTagNames(tags);
 
         annotationSpecBuilder = annotationSpecBuilderFromTagNames(tagNames);
 
         AnnotationSpec annotationSpec = annotationSpecBuilder.build();
         return annotationSpec;
+    }
+
+    /**
+     * The names of Gherkin tags as JUnit takes them, without the leading {@code @}.
+     *
+     * @param tags the Gherkin tags
+     * @return the tag names, in the order of the tags
+     */
+    public static List<String> toTagNames(List<Tag> tags) {
+        return tags.stream()
+                .map(tag -> tag.getName().trim())
+                .map(tagName -> tagName.startsWith("@") ? tagName.substring(1) : tagName)
+                .toList();
     }
 
     /**

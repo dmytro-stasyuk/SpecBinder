@@ -1,0 +1,47 @@
+# The library's specs, drafted in one file while the team agrees on them.
+# Each spec moves into a file of its own once agreed.
+
+Feature: Borrowing books
+  As a library member
+  I want to borrow books
+  So that I can read them at home
+
+  Background:
+    Given "Sam" is a member of the library
+    And the library has a copy of "Pride and Prejudice"
+
+  Scenario: Borrowing a book that is on the shelf
+    When "Sam" borrows "Pride and Prejudice"
+    Then "Pride and Prejudice" should be on loan to "Sam"
+
+  Rule: A member can have at most 3 books on loan at a time
+
+    Scenario: Borrowing a fourth book
+      Given "Sam" already has "3" books on loan
+      When "Sam" borrows "Pride and Prejudice"
+      Then the loan should be refused
+      And "Pride and Prejudice" should be on the shelf
+
+@smoke
+Feature: Returning books
+  Books come back at the front desk or through the return slot, and go back on the shelf the same day.
+
+  Background:
+    Given "Sam" is a member of the library
+    And "Sam" has borrowed "Pride and Prejudice"
+
+  Scenario: Returning a book on time
+    When "Sam" returns "Pride and Prejudice" after "14" days
+    Then "Pride and Prejudice" should be on the shelf
+    And "Sam" should owe "0.00" in fines
+
+  Rule: A book kept longer than 21 days costs 0.20 for each extra day
+
+    Scenario: Returning a book 3 days late
+      When "Sam" returns "Pride and Prejudice" after "24" days
+      Then "Sam" should owe "0.60" in fines
+
+Feature: Reserving books
+  As a library member
+  I want to reserve a book that is out on loan
+  So that I get the book next when it comes back

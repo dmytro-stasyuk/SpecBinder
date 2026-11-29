@@ -71,7 +71,8 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
     }
 
     /**
-     * Processes a Gherkin feature and generates JUnit test methods for its children.
+     * Processes a Gherkin feature and generates JUnit test methods for its children. A feature with no Scenarios or
+     * Rules gets a placeholder test instead, set by the emptySpecBehavior option.
      * @param feature the Gherkin feature to process
      * @param classBuilder the TypeSpec.Builder for the class being generated
      */
@@ -86,6 +87,12 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
         Map<String, List<Class<?>>> preComputedStepTypes = preComputeStepParameterTypes(List.of(feature));
 
         processFeatureChildren(feature, classBuilder, classBuilder, "", "", preComputedStepTypes);
+
+        boolean isEmpty = feature.getChildren().stream()
+                .noneMatch(child -> child.getRule().isPresent() || child.getScenario().isPresent());
+        if (isEmpty) {
+            classBuilder.addMethod(noScenariosInSpecMethod(feature.getKeyword().trim()));
+        }
     }
 
     /**
@@ -253,12 +260,13 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
 
     /**
      * The placeholder test of a spec without Scenarios or Rules, which fails, aborts or does not compile,
-     * depending on the emptySpecBehavior option.
+     * depending on the emptySpecBehavior option. The test is named {@code noScenariosInSpec} whatever the spec's
+     * keyword; the messages use the keyword as written.
      */
     private MethodSpec noScenariosInSpecMethod(String keyword) {
 
         MethodSpec.Builder methodBuilder = MethodSpec
-                .methodBuilder("noScenariosIn" + SpecNamingUtils.toIdentifier(keyword).replace("_", ""))
+                .methodBuilder("noScenariosInSpec")
                 .addModifiers(Modifier.PUBLIC)
                 .addAnnotation(AnnotationSpec.builder(Test.class).build());
 

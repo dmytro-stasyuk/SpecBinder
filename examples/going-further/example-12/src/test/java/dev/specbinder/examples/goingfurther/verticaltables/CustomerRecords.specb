@@ -1,0 +1,67 @@
+Feature: Customer records
+
+  Demonstrates vertical data tables. A data table whose first row opens with `!` instead of `|` is read vertically:
+  the names run down the first column, and each further column is one record. A customer with eleven details stays
+  narrow written this way, and the step method receives the same records as from the table written normally.
+
+  Background:
+    Given the shop has these customers:
+      ! first name    | Alice                    |
+      | last name     | Martin                   |
+      | email         | alice.martin@example.com |
+      | phone         | +44 20 7946 0018         |
+      | date of birth | 1988-03-14               |
+      | street        | 12 Station Road          |
+      | city          | London                   |
+      | postcode      | N1 9GU                   |
+      | country       | United Kingdom           |
+      | tier          | gold                     |
+      | newsletter    | true                     |
+
+  Scenario: Registering two customers at once
+    When the shop registers these customers:
+      ! first name    | Bob                    | Carol                   |
+      | last name     | Turner                 | Evans                   |
+      | email         | bob.turner@example.com | carol.evans@example.com |
+      | phone         | +44 161 496 0754       | +44 29 2018 0921        |
+      | date of birth | 1975-11-02             | 1992-06-25              |
+      | street        | 8 Mill Lane            | 3 Bute Street           |
+      | city          | Manchester             | Cardiff                 |
+      | postcode      | M4 6FS                 | CF10 5AL                |
+      | country       | United Kingdom         | United Kingdom          |
+      | tier          | silver                 | bronze                  |
+      | newsletter    | false                  | true                    |
+    Then the shop should have these customers:
+      | first name | email                    | city       |
+      | Alice      | alice.martin@example.com | London     |
+      | Bob        | bob.turner@example.com   | Manchester |
+      | Carol      | carol.evans@example.com  | Cardiff    |
+
+  Scenario Outline: Only customers who ask for the newsletter get it
+    When a customer fills in the sign-up form:
+      ! first name | <first name> |
+      | last name  | <last name>  |
+      | email      | <email>      |
+      | newsletter | <newsletter> |
+    Then the newsletter should go to "<recipients>"
+
+    Examples:
+      | first name | last name | email                  | newsletter | recipients                                       |
+      | Dan        | Hughes    | dan.hughes@example.com | true       | alice.martin@example.com, dan.hughes@example.com |
+      | Erin       | Walsh     | erin.walsh@example.com | false      | alice.martin@example.com                         |
+
+  Scenario: A customer moves house
+    When "alice.martin@example.com" moves to a new address:
+      ! street   | 27 Oak Avenue  |
+      | city     | Leeds          |
+      | postcode | LS6 2AB        |
+      | country  | United Kingdom |
+    * open the change of address form for "<$p1>"
+    * enter "<$street>" as the street
+    * enter "<$city>" as the city
+    * enter "<$postcode>" as the postcode
+    * enter "<$country>" as the country
+    * save the change of address
+    Then the shop should have these customers:
+      | first name | street        | city  | postcode |
+      | Alice      | 27 Oak Avenue | Leeds | LS6 2AB  |
