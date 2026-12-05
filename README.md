@@ -1078,10 +1078,12 @@ public void scenario_1(String name, Integer startQty, Double price, Integer newQ
 * Each placeholder written in double quotes in the outline text (e.g., `"<name>"`, `"<startQty>"`, `"<price>"`,
   `"<newQty>"`, `"<expectedSubtotal>"`) becomes a **method parameter** on the parameterized test.
 
-* A placeholder written without quotes is plain step text, as in any other scenario: it becomes part of the step
-  method's name, and the step method doesn't receive the value.
+* A placeholder written without quotes, like `<name>`, works the same way, wherever it stands in the step:
+  `my cart contains <name>` passes `name` too. A word in angle brackets that names no Examples column stays plain
+  step text.
 
-* Inside the test body, the generated calls **pass those variables** in left-to-right order to the step methods:
+* Inside the test body, the generated calls **pass those variables** in left-to-right order to the step methods, quoted
+  or not:
 
 ```java
 myCartContains$p1WithQuantity$p2AndUnitPrice$p3(name, startQty, price);
@@ -1647,7 +1649,7 @@ theFollowingCustomers(
 * **Not for `Examples` tables:** an `Examples` table is always written normally. Under an `Examples` line, a line
   starting with `!` is part of the description, and the row below it is the header.
 * **Composite steps:** a sub-step refers to a value of its parent step's vertical table as `<$name>` when the table has
-  one value column, and as `<$name[2]>` for the second value column otherwise. A sub-step's own table can be vertical
+  one value column, and as `<$name[1]>` for the second value column otherwise, counting from 0. A sub-step's own table can be vertical
   too, with references in its value cells but not in its name cells.
 
 </details>

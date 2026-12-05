@@ -9,6 +9,7 @@ import dev.specbinder.processor.exception.ProcessingException;
 import dev.specbinder.processor.gherkin.utils.DataTableCollector;
 import dev.specbinder.processor.gherkin.utils.EnumImportCollector;
 import dev.specbinder.processor.gherkin.utils.RecordMetadata;
+import dev.specbinder.processor.gherkin.utils.StepValues;
 import dev.specbinder.processor.support.LoggingSupport;
 import dev.specbinder.processor.support.OptionsSupport;
 import dev.specbinder.processor.utils.*;
@@ -55,7 +56,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
     private static final Pattern parameterPattern = Pattern.compile("(?<parameter>(\")(?<parameterValue>([^\"\\\\]|\\\\.)*?)(\"))");
     // A reference from a sub-step to its parent step, e.g. <$p1>, <$email> or <$name[2]>; a leading backslash escapes it
     private static final Pattern referencePattern =
-            Pattern.compile("(?<escape>\\\\)?<\\$(?<name>[^<>\\[\\]\"]+?)(?<rowNumber>\\[[^\\]]*])?>");
+            Pattern.compile("(?<escape>\\\\)?<\\$(?<name>[^<>\\[\\]\"]+?)(?<rowIndex>\\[[^\\]]*])?>");
     private static final Pattern parentValueNamePattern = Pattern.compile("p(?<number>[1-9]\\d*)");
     private static final String DATA_TABLE_REFERENCE_NAME = "dataTable";
     private static final String DOC_STRING_REFERENCE_NAME = "docString";
@@ -64,8 +65,8 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
     private static final Set<String> SUB_STEPS_TYPES = Set.of(Runnable.class.getName(), Consumer.class.getName(),
             BiConsumer.class.getName(), TriConsumer.class.getName(), QuadConsumer.class.getName(),
             PentaConsumer.class.getName());
-    private static final String DATA_TABLE_PLACEMENT = "\"<$dataTable>\" can only stand alone in double quotes at the end"
-            + " of a sub-step's text, in place of a data table of its own";
+    private static final String DATA_TABLE_PLACEMENT = "<$dataTable> can only stand alone at the end of a sub-step's"
+            + " text, in double quotes or not, in place of a data table of its own";
 
     public CompositeStepProcessor(ProcessingEnvironment processingEnv, GeneratorOptions options,
                                    DataTableCollector dataTableCollector, EnumImportCollector enumImportCollector,
@@ -107,9 +108,11 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
         Step parentStep = compositeGroup.getParentStep();
         List<Step> subSteps = compositeGroup.getSubSteps();
 
-        // Extract parameters from parent step
+        // The parent step's values: its quoted values and the Examples placeholders of a Scenario Outline outside them,
+        // numbered in the order they are written, with the step's text using $p1, $p2 and so on for them
         String parentStepText = parentStep.getKeyword() + " " + parentStep.getText();
-        List<String> parameterValues = extractParameterValues(parentStepText);
+        List<String> parameterValues = new ArrayList<>();
+        String stepPattern = StepValues.extract(parentStepText, scenarioParameterNames, parameterValues);
         boolean hasDataTable = parentStep.getDataTable().isPresent();
         boolean hasDocString = parentStep.getDocString().isPresent();
 
@@ -117,8 +120,6 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
         ResolvedStepKeyword resolvedParentKeyword = StepKeywordUtils.resolve(parentStep, resolvedStepKeywords);
         Class<?> effectiveAnnotation = annotationFor(resolvedParentKeyword);
 
-        // Replace quoted strings with placeholders ($p1, $p2, etc.) for method naming
-        String stepPattern = replaceParametersWithPlaceholders(parentStepText, parameterValues);
         String compositeMethodName = MethodNamingUtils.getStepMethodName(stepPattern, parentStep.getKeyword(),
                 resolvedParentKeyword, getOptions().isUseStepKeywordInStepMethodName());
 
@@ -264,7 +265,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             }
 
             stepProcessor
-                    .withParameterTypeOverrides(parameterTypeOverrides(generatedSubStep, parent))
+                    .withParameterTypeOverrides(parameterTypeOverrides(generatedSubStep, parent, scenarioParameterNames))
                     .withParentStepReferences(new SubStepReferences(generatedSubStep, parent));
             subStepMethod = stepProcessor.processStep(
                     generatedSubStep, null, scenarioStepsMethodSpecs,
@@ -369,7 +370,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
 
     /**
      * How the cells of a column of a parent step's data table are read: the expression of the rows, followed by the
-     * row number and the access to the cell, and the cell's type.
+     * row index and the access to the cell, and the cell's type.
      *
      * @param rowsExpression the expression of the data table's rows, e.g. dataTable or dataTable.asMaps()
      * @param cellAccess the access to the cell on a row, e.g. .email() or .get("email"); null when there is none
@@ -541,12 +542,15 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
     }
 
     /**
-     * Returns the types of a sub-step's quoted values that are a reference alone, by position, with null for the other
-     * quoted values.
+     * Returns the types of a sub-step's values that are a reference alone, by position, with null for its other values.
      */
-    private List<Class<?>> parameterTypeOverrides(Step subStep, ParentStep parent) {
+    private List<Class<?>> parameterTypeOverrides(Step subStep, ParentStep parent,
+                                                  List<String> scenarioParameterNames) {
         List<Class<?>> overrides = new ArrayList<>();
-        for (String value : extractParameterValues(subStep.getKeyword() + " " + subStep.getText())) {
+        List<String> values = new ArrayList<>();
+        String stepFirstLine = (subStep.getKeyword() + " " + subStep.getText()).trim().split("\\n")[0].trim();
+        StepValues.extract(stepFirstLine, scenarioParameterNames, true, values);
+        for (String value : values) {
             Class<?> override = null;
             Matcher reference = referencePattern.matcher(value);
             if (reference.matches() && reference.group("escape") == null
@@ -567,17 +571,6 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             case "when" -> When.class;
             default -> Then.class;
         };
-    }
-
-    private List<String> extractParameterValues(String stepText) {
-        List<String> parameterValues = new ArrayList<>();
-        Matcher matcher = parameterPattern.matcher(stepText);
-        while (matcher.find()) {
-            String value = matcher.group("parameterValue");
-            value = value.replaceAll("\\\\([\"\\\\])", "$1");
-            parameterValues.add(value);
-        }
-        return parameterValues;
     }
 
     private MethodSpec generateCompositeMethod(Step parentStep, String methodName, String stepPattern,
@@ -729,7 +722,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
                 // number it keeps a String for its text goes to a number type parsed
                 Matcher valueName = parentValueNamePattern.matcher(wholeReference.group("name"));
                 boolean parentValue = parent.valuesTypedByGenerator() && valueName.matches()
-                        && wholeReference.group("rowNumber") == null;
+                        && wholeReference.group("rowIndex") == null;
                 boolean keptDecimal = parentValue && resolved.type() == BigDecimal.class;
                 Class<?> typeKeptAsText = parentValue && resolved.type() == String.class
                         ? parent.typeKeptAsText(Integer.parseInt(valueName.group("number")))
@@ -861,7 +854,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
     /**
      * Checks the references of a sub-step to its parent step before the sub-step is generated: references in its
      * data table must be in data rows, its DocString can't hold the whole data table, and all of them must match a
-     * value or data table column of the parent step. Outside double quotes, the sub-step's text holds no references.
+     * value or data table column of the parent step, in double quotes or outside them.
      */
     private void validateReferences(Step subStep, ParentStep parent) {
         String text = subStep.getText();
@@ -882,12 +875,12 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
                     .filter(range -> range[0] < reference.start() && reference.end() < range[1])
                     .findFirst()
                     .orElse(null);
-            if (quotedRange == null) {
-                // Outside double quotes, a reference is plain step text
-                continue;
-            }
-            if (DATA_TABLE_REFERENCE_NAME.equals(reference.group("name")) && reference.group("rowNumber") == null) {
+            boolean wholeDataTable = DATA_TABLE_REFERENCE_NAME.equals(reference.group("name"))
+                    && reference.group("rowIndex") == null;
+            if (wholeDataTable && quotedRange != null) {
                 validateDataTableReferencePlacement(subStep, parent, reference, quotedRange);
+            } else if (wholeDataTable) {
+                validateUnquotedDataTableReferencePlacement(subStep, parent, reference);
             } else {
                 resolveReference(reference, subStep, parent);
             }
@@ -920,6 +913,31 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
         if (subStep.getDataTable().isPresent()) {
             throw new ProcessingException(subStepLine + " has a data table of its own and \"" + reference.group()
                     + "\"; " + DATA_TABLE_PLACEMENT);
+        }
+        if (parent.dataTable() == null) {
+            // Under a parent step without a data table, <$dataTable> matches nothing
+            resolveReference(reference, subStep, parent);
+        }
+    }
+
+    /**
+     * Checks that <$dataTable> outside double quotes stands alone at the end of a sub-step's text, in place of a data
+     * table of its own, under a parent step with a data table.
+     */
+    private void validateUnquotedDataTableReferencePlacement(Step subStep, ParentStep parent, Matcher reference) {
+        String text = subStep.getText();
+        String subStepLine = "Sub-step on line - " + subStep.getLocation().getLine();
+        if (!text.substring(reference.end()).isBlank()) {
+            throw new ProcessingException(subStepLine + " has " + reference.group() + " in the middle of its text; "
+                    + DATA_TABLE_PLACEMENT);
+        }
+        if (reference.start() > 0 && !Character.isWhitespace(text.charAt(reference.start() - 1))) {
+            throw new ProcessingException(subStepLine + " has " + reference.group() + " together with other text; "
+                    + DATA_TABLE_PLACEMENT);
+        }
+        if (subStep.getDataTable().isPresent()) {
+            throw new ProcessingException(subStepLine + " has a data table of its own and " + reference.group() + "; "
+                    + DATA_TABLE_PLACEMENT);
         }
         if (parent.dataTable() == null) {
             // Under a parent step without a data table, <$dataTable> matches nothing
@@ -967,7 +985,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             if (reference.group("escape") != null) {
                 continue;
             }
-            if (DATA_TABLE_REFERENCE_NAME.equals(reference.group("name")) && reference.group("rowNumber") == null) {
+            if (DATA_TABLE_REFERENCE_NAME.equals(reference.group("name")) && reference.group("rowIndex") == null) {
                 throw new ProcessingException("Sub-step on line - " + subStep.getLocation().getLine()
                         + " has " + reference.group() + " in its DocString; " + DATA_TABLE_PLACEMENT);
             }
@@ -982,12 +1000,12 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
      */
     private ResolvedReference resolveReference(Matcher reference, Step subStep, ParentStep parent) {
         String name = reference.group("name");
-        String rowNumber = reference.group("rowNumber");
+        String rowIndex = reference.group("rowIndex");
         String subStepLine = "Sub-step on line - " + subStep.getLocation().getLine();
         ParentDataTable dataTable = parent.dataTable();
 
         Matcher parentValueName = parentValueNamePattern.matcher(name);
-        int valueNumber = rowNumber == null && parentValueName.matches() ? Integer.parseInt(parentValueName.group("number")) : 0;
+        int valueNumber = rowIndex == null && parentValueName.matches() ? Integer.parseInt(parentValueName.group("number")) : 0;
         boolean isValue = valueNumber >= 1 && valueNumber <= parent.valueClasses().size();
         boolean isColumn = dataTable != null && dataTable.columns().contains(name);
 
@@ -1000,34 +1018,34 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
         }
         if (isColumn) {
             int dataRowCount = dataTable.dataRowCount();
-            int row = 1;
-            // the data rows of a vertical table are its value columns as written
-            if (rowNumber == null) {
+            // data rows are counted from 0; the data rows of a vertical table are its value columns as written
+            int row = 0;
+            if (rowIndex == null) {
                 if (dataRowCount != 1) {
                     String table = dataTable.writtenVertically()
                             ? "vertical data table has " + dataRowCount + " value columns"
                             : "data table has " + dataRowCount + " data rows";
                     throw new ProcessingException(subStepLine + " refers to " + reference.group() + ", which is"
-                            + " ambiguous as the parent step's " + table + "; use <$" + name + "[n]> with n from 1 to "
-                            + dataRowCount);
+                            + " ambiguous as the parent step's " + table + "; use <$" + name + "[n]> with n from 0 to "
+                            + (dataRowCount - 1));
                 }
             } else {
-                String number = rowNumber.substring(1, rowNumber.length() - 1);
-                if (!number.matches("[1-9]\\d{0,8}") || Integer.parseInt(number) > dataRowCount) {
+                String index = rowIndex.substring(1, rowIndex.length() - 1);
+                if (!index.matches("0|[1-9]\\d{0,8}") || Integer.parseInt(index) >= dataRowCount) {
                     throw new ProcessingException(subStepLine + " refers to " + reference.group() + "; write the "
-                            + (dataTable.writtenVertically() ? "value column" : "row") + " number as a whole number"
-                            + " from 1 to " + dataRowCount + ", without spaces");
+                            + (dataTable.writtenVertically() ? "value column" : "row") + " index as a whole number"
+                            + " from 0 to " + (dataRowCount - 1) + ", without spaces");
                 }
-                row = Integer.parseInt(number);
+                row = Integer.parseInt(index);
             }
             ColumnReader columnReader = dataTable.columnReaders().get(name);
             if (columnReader.cellAccess() == null) {
                 throw new ProcessingException(subStepLine + " refers to " + reference.group() + ", but "
                         + columnReader.missingAccess());
             }
-            return new ResolvedReference(columnReader.expressionFor(row - 1), columnReader.type());
+            return new ResolvedReference(columnReader.expressionFor(row), columnReader.type());
         }
-        if (DOC_STRING_REFERENCE_NAME.equals(name) && rowNumber == null && parent.hasDocString()) {
+        if (DOC_STRING_REFERENCE_NAME.equals(name) && rowIndex == null && parent.hasDocString()) {
             return new ResolvedReference(DOC_STRING_REFERENCE_NAME, String.class);
         }
         throw new ProcessingException(subStepLine + " refers to " + reference.group() + ", which matches no value or"
@@ -1157,33 +1175,6 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
     private static String escapeForJavaStringLiteral(String value) {
         return value.replace("\\", "\\\\")
                     .replace("\"", "\\\"");
-    }
-
-    /**
-     * Replaces quoted parameter values with placeholders ($p1, $p2, etc.) in the step text.
-     * This is used to generate method names that use placeholders instead of actual values.
-     */
-    private String replaceParametersWithPlaceholders(String stepText, List<String> parameterValues) {
-        Matcher matcher = parameterPattern.matcher(stepText);
-        int lastEnd = 0;
-        int paramIndex = 1;
-        StringBuilder result = new StringBuilder();
-
-        while (matcher.find()) {
-            // Append text before the match
-            result.append(stepText.substring(lastEnd, matcher.start()));
-            // Append placeholder
-            result.append("$p").append(paramIndex);
-            paramIndex++;
-            lastEnd = matcher.end();
-        }
-
-        // Append remaining text
-        if (lastEnd < stepText.length()) {
-            result.append(stepText.substring(lastEnd));
-        }
-
-        return result.toString();
     }
 
     /**

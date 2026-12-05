@@ -878,19 +878,31 @@ public class SpecBinderReporter implements
                                               List<List<ParsedSubStep>> subStepLists,
                                               Function<ParsedSubStep, StepBlockArgument> subStepBlockArg,
                                               BiConsumer<StepReport, StepBlockArgument> action) {
+        forEachStepAndSubStep(steps, blockArgs, subStepLists, subStepBlockArg, action, action);
+    }
+
+    /**
+     * Walks the steps and their sub-steps as {@link #forEachStepAndSubStep(List, List, List, Function, BiConsumer)}
+     * does, with one action for the steps and another for the sub-steps.
+     */
+    private static void forEachStepAndSubStep(List<StepReport> steps, List<StepBlockArgument> blockArgs,
+                                              List<List<ParsedSubStep>> subStepLists,
+                                              Function<ParsedSubStep, StepBlockArgument> subStepBlockArg,
+                                              BiConsumer<StepReport, StepBlockArgument> stepAction,
+                                              BiConsumer<StepReport, StepBlockArgument> subStepAction) {
         if (steps == null || blockArgs == null) {
             return;
         }
         int bound = Math.min(steps.size(), blockArgs.size());
         for (int i = 0; i < bound; i++) {
             StepReport step = steps.get(i);
-            action.accept(step, blockArgs.get(i));
+            stepAction.accept(step, blockArgs.get(i));
             List<StepReport> subSteps = step.getSubSteps();
             if (subSteps != null && subStepLists != null && i < subStepLists.size()) {
                 List<ParsedSubStep> parsedSubSteps = subStepLists.get(i);
                 int subBound = Math.min(subSteps.size(), parsedSubSteps.size());
                 for (int j = 0; j < subBound; j++) {
-                    action.accept(subSteps.get(j), subStepBlockArg.apply(parsedSubSteps.get(j)));
+                    subStepAction.accept(subSteps.get(j), subStepBlockArg.apply(parsedSubSteps.get(j)));
                 }
             }
         }
@@ -1020,15 +1032,17 @@ public class SpecBinderReporter implements
      * be misleading. Only invoked from the non-outline branch of {@link #stampMatchedScenario}.
      * <p>
      * A composite step's sub-steps that never ran get theirs the same way, so a reference such
-     * as {@code "<$p1>"} shows as written in the spec.
+     * as {@code "<$p1>"} shows as written in the spec, and so does one written without double
+     * quotes, like {@code <$p1>}, which is a value of the sub-step too.
      */
     private static void synthesizeSkippedArguments(List<StepReport> steps, List<StepBlockArgument> blockArgs,
                                                    List<List<ParsedSubStep>> subStepLists) {
         forEachStepAndSubStep(steps, blockArgs, subStepLists, ParsedSubStep::blockArg,
-                SpecBinderReporter::synthesizeStepArguments);
+                (step, block) -> synthesizeStepArguments(step, block, false),
+                (subStep, block) -> synthesizeStepArguments(subStep, block, true));
     }
 
-    private static void synthesizeStepArguments(StepReport step, StepBlockArgument block) {
+    private static void synthesizeStepArguments(StepReport step, StepBlockArgument block, boolean subStep) {
         List<Object> existing = step.getArguments();
         if (existing != null && !existing.isEmpty()) {
             return;
@@ -1036,9 +1050,10 @@ public class SpecBinderReporter implements
         List<Object> synthesized = new ArrayList<>();
         String text = step.getText();
         if (text != null) {
-            Matcher m = INLINE_PARAM_PATTERN.matcher(text);
+            Matcher m = (subStep ? SUB_STEP_PARAM_PATTERN : INLINE_PARAM_PATTERN).matcher(text);
             while (m.find()) {
-                synthesized.add(buildSimpleArg(m.group("parameterValue")));
+                String value = m.group("parameterValue");
+                synthesized.add(buildSimpleArg(value != null ? value : m.group("reference")));
             }
         }
         if (block.kind() == StepBlockArgument.BlockKind.DOC_STRING) {
@@ -1068,6 +1083,16 @@ public class SpecBinderReporter implements
      */
     private static final Pattern INLINE_PARAM_PATTERN =
             Pattern.compile("(?<parameter>(\")(?<parameterValue>([^\"\\\\]|\\\\.)+?)(\"))");
+
+    /**
+     * A composite sub-step's values: its quoted values, as {@link #INLINE_PARAM_PATTERN} matches them, and its
+     * references to the parent step written without double quotes, like {@code <$p1>} or {@code <$name[1]>},
+     * wherever they stand, other than an escaped one; mirrors the annotation processor's values of a sub-step.
+     * {@code <$dataTable>} passes the parent step's data table, so it isn't a value.
+     */
+    private static final Pattern SUB_STEP_PARAM_PATTERN = Pattern.compile(
+            "(?<parameter>(\")(?<parameterValue>([^\"\\\\]|\\\\.)+?)(\"))"
+                    + "|(?<reference>(?<!\\\\)<\\$(?!dataTable>)[^<>\\[\\]\"]+?(?:\\[[^\\]]*])?>)");
 
     /**
      * DataTable {@code arguments[]} entry built from the spec alone. Uses each header as the

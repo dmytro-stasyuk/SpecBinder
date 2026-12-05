@@ -9,6 +9,7 @@ import dev.specbinder.processor.exception.ProcessingException;
 import dev.specbinder.processor.gherkin.utils.BackgroundStepCollector;
 import dev.specbinder.processor.gherkin.utils.DataTableCollector;
 import dev.specbinder.processor.gherkin.utils.EnumImportCollector;
+import dev.specbinder.processor.gherkin.utils.StepValues;
 import dev.specbinder.processor.support.BaseTypeSupport;
 import dev.specbinder.processor.support.LoggingSupport;
 import dev.specbinder.processor.support.OptionsSupport;
@@ -25,8 +26,6 @@ import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Processes a Gherkin feature and generates corresponding JUnit test methods.
@@ -281,8 +280,6 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
         return methodBuilder.build();
     }
 
-    private static final Pattern PARAM_PATTERN = Pattern.compile("(?<parameter>(\")(?<parameterValue>[^\"]*?)(\"))");
-
     /**
      * Pre-scans all steps across all scenarios of the given features to determine widened parameter types.
      * When the same step pattern appears multiple times with different parameter values,
@@ -292,10 +289,12 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
         // Collect the steps of all scenarios and backgrounds, in spec order
         List<List<Step>> stepLists = CompositeStepTypeResolver.stepListsOf(features);
 
-        // Collect parameter values grouped by step pattern
+        // Collect parameter values grouped by step pattern, the Examples placeholders of a Scenario Outline outside
+        // double quotes among them
+        Map<Step, Set<String>> examplesColumnsByStep = StepValues.examplesColumnsByStep(features);
         Map<String, List<List<String>>> stepPatternValues = new LinkedHashMap<>();
         for (List<Step> steps : stepLists) {
-            collectStepPatternValues(steps, stepPatternValues);
+            collectStepPatternValues(steps, examplesColumnsByStep, stepPatternValues);
         }
 
         // For patterns with multiple occurrences, compute widened types
@@ -332,37 +331,19 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
         return result;
     }
 
-    private void collectStepPatternValues(List<Step> steps, Map<String, List<List<String>>> stepPatternValues) {
+    private void collectStepPatternValues(List<Step> steps, Map<Step, Set<String>> examplesColumnsByStep,
+                                          Map<String, List<List<String>>> stepPatternValues) {
         for (Step step : steps) {
             String stepText = step.getKeyword() + " " + step.getText();
             String stepFirstLine = stepText.trim().split("\\n")[0].trim();
 
             List<String> parameterValues = new ArrayList<>();
-            String pattern = extractPattern(stepFirstLine, parameterValues);
+            String pattern = StepValues.extract(stepFirstLine, examplesColumnsByStep.get(step), parameterValues);
 
             if (!parameterValues.isEmpty()) {
                 stepPatternValues.computeIfAbsent(pattern, k -> new ArrayList<>()).add(parameterValues);
             }
         }
-    }
-
-    private String extractPattern(String stepFirstLine, List<String> parameterValues) {
-        StringBuilder patternBuilder = new StringBuilder();
-        Matcher matcher = PARAM_PATTERN.matcher(stepFirstLine);
-        int lastEnd = 0;
-
-        while (matcher.find()) {
-            patternBuilder.append(stepFirstLine, lastEnd, matcher.start("parameter"));
-            patternBuilder.append("$p").append(parameterValues.size() + 1);
-            parameterValues.add(matcher.group("parameterValue"));
-            lastEnd = matcher.end("parameter");
-        }
-
-        if (lastEnd < stepFirstLine.length()) {
-            patternBuilder.append(stepFirstLine.substring(lastEnd));
-        }
-
-        return patternBuilder.toString();
     }
 
 }

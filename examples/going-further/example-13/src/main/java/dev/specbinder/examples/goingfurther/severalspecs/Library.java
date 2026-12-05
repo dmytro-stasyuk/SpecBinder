@@ -1,12 +1,7 @@
 package dev.specbinder.examples.goingfurther.severalspecs;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * A small library, kept in memory: members borrow copies of books from the shelf, up to {@value #MAX_LOANS} at a
@@ -27,6 +22,10 @@ public class Library {
     private final Map<String, Integer> copiesOnShelf = new HashMap<>();
     private final Map<String, List<String>> loans = new HashMap<>();
     private final Map<String, BigDecimal> fines = new HashMap<>();
+
+    /** Opens an empty library, with no members and no books on the shelf. */
+    public Library() {
+    }
 
     /**
      * Makes someone a member of the library.
@@ -89,6 +88,8 @@ public class Library {
     }
 
     /**
+     * Tells whether a book can be borrowed now.
+     *
      * @param title the book's title
      * @return whether at least one copy of the book is on the shelf
      */
@@ -97,6 +98,8 @@ public class Library {
     }
 
     /**
+     * Lists the books a member has on loan.
+     *
      * @param member the member's name
      * @return the titles the member has on loan, in the order borrowed
      * @throws IllegalArgumentException if the person is not a member
@@ -109,6 +112,8 @@ public class Library {
     }
 
     /**
+     * Tells how much a member owes in fines for books returned late.
+     *
      * @param member the member's name
      * @return the fines the member owes
      */

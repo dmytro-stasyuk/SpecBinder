@@ -3,7 +3,7 @@ Feature: Checkout
   Demonstrates composite steps, turned on with enableCompositeSteps. A step directly followed by `*` steps is a
   composite step and the `*` steps are its sub-steps: the scenario reads as one business action, while the generated
   test still calls each sub-step's method in order. Sub-steps read their composite step's values through
-  references: "<$p1>" for its first quoted value, "<$product[1]>" for a cell of its data table, and "<$dataTable>" or
+  references: "<$p1>" for its first quoted value, "<$product[0]>" for a cell of its data table, and "<$dataTable>" or
   "<$docString>" to pass its whole data table or doc string on.
 
   Background:
@@ -32,7 +32,7 @@ Feature: Checkout
       | Notebook | 2        |
       | Pen      | 3        |
     * add the products to the cart: "<$dataTable>"
-    * the first cart line should be for "<$product[1]>"
+    * the first cart line should be for "<$product[0]>"
     When the customer checks out
     * open the cart
     * confirm the delivery address

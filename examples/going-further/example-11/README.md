@@ -11,7 +11,7 @@ its own.
 - A composite step in the `Background` — `"Alice" is signed in` signs in before every scenario
 - Sub-steps reading their composite step's quoted values — `"<$p1>"`, `"<$p2>"`
 - A sub-step taking its composite step's whole data table — `"<$dataTable>"` — and one reading a single cell —
-  `"<$product[1]>"`, the `product` of the table's first row
+  `"<$product[0]>"`, the `product` of the table's first row
 - A sub-step taking its composite step's doc string — `"<$docString>"`
 - Composite steps in a `Scenario Outline`, where the Examples values reach the sub-steps too
 - A generated composite method overridden in the test class to check the action as a whole
@@ -58,7 +58,7 @@ A reference names one of the composite step's values, and the sub-step's method 
 | Reference in a sub-step | Passes on | Generated argument |
 |---|---|---|
 | `"<$p1>"` … `"<$p5>"` | the composite step's first to fifth quoted value | `p1`, `p2`, … |
-| `"<$product[1]>"` | the `product` cell of the composite step's first data table row | `dataTable.get(0).product()` |
+| `"<$product[0]>"` | the `product` cell of the composite step's first data table row | `dataTable.get(0).product()` |
 | `"<$dataTable>"` at the end of the text | the composite step's whole data table | `dataTable` |
 | `"<$docString>"` at the end of the text | the composite step's doc string | `docString` |
 

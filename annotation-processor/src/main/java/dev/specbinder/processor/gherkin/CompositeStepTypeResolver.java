@@ -2,6 +2,7 @@ package dev.specbinder.processor.gherkin;
 
 import dev.specbinder.processor.config.GeneratorOptions;
 import dev.specbinder.processor.exception.ProcessingException;
+import dev.specbinder.processor.gherkin.utils.StepValues;
 import dev.specbinder.processor.gherkin.utils.TypeInferenceUtils;
 import dev.specbinder.processor.utils.ElementMethodUtils;
 import dev.specbinder.processor.utils.MethodNamingUtils;
@@ -44,14 +45,17 @@ public class CompositeStepTypeResolver {
     // A reference to a parent step value anywhere in a text, other than an escaped one, \<$p1>
     private static final Pattern parentValueReferencePattern = Pattern.compile("(?<!\\\\)<\\$p(?<number>[1-9]\\d*)>");
     private static final Pattern wholeReferencePattern =
-            Pattern.compile("<\\$(?<name>[^<>\\[\\]\"]+?)(?<rowNumber>\\[[^\\]]*])?>");
+            Pattern.compile("<\\$(?<name>[^<>\\[\\]\"]+?)(?<rowIndex>\\[[^\\]]*])?>");
     // The column types a generated data table row type can have
     private static final Set<String> COLUMN_TYPES =
             Set.of("Boolean", "Integer", "Long", "BigDecimal", "Double", "Character", "String");
 
-    // "<$dataTable>" alone in double quotes at the end of a sub-step's text
-    private static final Pattern dataTableReferenceAtEndPattern = Pattern.compile("^(?<text>.*?)\\s*\"<\\$dataTable>\"\\s*$");
-    private static final Pattern docStringReferenceAtEndPattern = Pattern.compile("^(?<text>.*?)\\s*\"<\\$docString>\"\\s*$");
+    // <$dataTable> standing alone at the end of a sub-step's text, in double quotes or not
+    private static final Pattern dataTableReferenceAtEndPattern =
+            Pattern.compile("^(?<text>.*?)\\s*(?:\"<\\$dataTable>\"|(?<!\\S)<\\$dataTable>)\\s*$");
+    // <$docString> standing alone at the end of a sub-step's text, in double quotes or not
+    private static final Pattern docStringReferenceAtEndPattern =
+            Pattern.compile("^(?<text>.*?)\\s*(?:\"<\\$docString>\"|(?<!\\S)<\\$docString>)\\s*$");
 
     private final ProcessingEnvironment processingEnv;
     private final GeneratorOptions options;
@@ -563,7 +567,8 @@ public class CompositeStepTypeResolver {
     }
 
     /**
-     * Returns the text of a sub-step that ends with "<$dataTable>", without the reference, or null for other sub-steps.
+     * Returns the text of a sub-step that ends with <$dataTable> standing alone, in double quotes or not, without the
+     * reference, or null for other sub-steps.
      *
      * @param subStep the sub-step
      * @return the sub-step's text without "<$dataTable>", or null
@@ -642,7 +647,8 @@ public class CompositeStepTypeResolver {
                     return;
                 }
                 List<String> literals = new ArrayList<>();
-                String parentMethodName = stepMethodName(parentStep, parentKeyword, literals);
+                String parentMethodName = stepMethodName(parentStep.getKeyword(), parentStep.getText(),
+                        examplesColumnNames(parentStep), false, parentKeyword, literals);
                 parentMethodNameByParentStep.put(parentStep, parentMethodName);
                 valueCountByCompositeMethod.putIfAbsent(parentMethodName, literals.size());
                 addLiterals(parentMethodName, literals);
@@ -667,7 +673,8 @@ public class CompositeStepTypeResolver {
                 // A regular step may be a use of a composite step without sub-steps, whose values widen with the
                 // composite step's so that both overloads take the same types, or a use of a sub-step's step method
                 List<String> literals = new ArrayList<>();
-                String methodName = stepMethodName(step, stepKeyword, literals);
+                String methodName = stepMethodName(step.getKeyword(), step.getText(), examplesColumnNames(step), false,
+                        stepKeyword, literals);
                 valueCountByStepMethod.putIfAbsent(methodName, literals.size());
                 addLiterals(methodName, literals);
                 linkExamplesColumns(step, methodName, literals);
@@ -756,6 +763,14 @@ public class CompositeStepTypeResolver {
         }
     }
 
+    /**
+     * Returns the Examples columns of the Scenario Outline a step is in, or null for a step of another scenario.
+     */
+    private Collection<String> examplesColumnNames(Step step) {
+        ExamplesColumns examplesColumns = examplesColumnsByStep.get(step);
+        return examplesColumns != null ? examplesColumns.cellsByColumn().keySet() : null;
+    }
+
     private static boolean isPlaceholder(String literal) {
         return literal.startsWith("<") && literal.endsWith(">");
     }
@@ -823,7 +838,8 @@ public class CompositeStepTypeResolver {
                 || subStep.getDataTable().isPresent() || subStep.getDocString().isPresent();
 
         List<String> values = new ArrayList<>();
-        String methodName = stepMethodName(subStep.getKeyword(), text, subStepKeyword, values);
+        String methodName = stepMethodName(subStep.getKeyword(), text, examplesColumnNames(subStep), true,
+                subStepKeyword, values);
         int parameterCount = values.size() + (takesDataTable ? 1 : 0);
 
         ElementMethodUtils.MethodSignature baseMethod = baseClassMethodSignatures.getOrDefault(methodName, List.of())
@@ -930,26 +946,16 @@ public class CompositeStepTypeResolver {
     }
 
     /**
-     * Returns the name of a step's method, collecting the step's quoted values.
+     * Returns the name of a step's method, collecting the step's values: its quoted values, the given Examples columns'
+     * placeholders outside double quotes and, for a sub-step, its references to its parent step outside double quotes,
+     * in the order they are written.
      */
-    private String stepMethodName(Step step, ResolvedStepKeyword resolvedStepKeyword, List<String> values) {
-        return stepMethodName(step.getKeyword(), step.getText(), resolvedStepKeyword, values);
-    }
-
-    private String stepMethodName(String keyword, String text, ResolvedStepKeyword resolvedStepKeyword,
+    private String stepMethodName(String keyword, String text, Collection<String> examplesColumns,
+                                  boolean parentStepReferences, ResolvedStepKeyword resolvedStepKeyword,
                                   List<String> values) {
         String stepFirstLine = (keyword + " " + text).trim().split("\\n")[0].trim();
-        StringBuilder pattern = new StringBuilder();
-        Matcher quotedValue = quotedValuePattern.matcher(stepFirstLine);
-        int lastEnd = 0;
-        while (quotedValue.find()) {
-            pattern.append(stepFirstLine, lastEnd, quotedValue.start());
-            pattern.append("$p").append(values.size() + 1);
-            values.add(quotedValue.group("value").replaceAll("\\\\([\"\\\\])", "$1"));
-            lastEnd = quotedValue.end();
-        }
-        pattern.append(stepFirstLine.substring(lastEnd));
-        return MethodNamingUtils.getStepMethodName(pattern.toString(), keyword, resolvedStepKeyword,
+        String pattern = StepValues.extract(stepFirstLine, examplesColumns, parentStepReferences, values);
+        return MethodNamingUtils.getStepMethodName(pattern, keyword, resolvedStepKeyword,
                 options.isUseStepKeywordInStepMethodName());
     }
 

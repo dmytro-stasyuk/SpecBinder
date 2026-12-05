@@ -285,6 +285,7 @@ public class GeneratorOptions {
      * @param skipUnchangedSpecs see {@link #skipUnchangedSpecs}
      * @param stripPatterns see {@link #stripPatterns}
      * @param stripBetweenPatterns see {@link #stripBetweenPatterns}
+     * @param alwaysUseBigDecimal see {@link #alwaysUseBigDecimal}
      */
     public GeneratorOptions(
             boolean shouldBeAbstract,

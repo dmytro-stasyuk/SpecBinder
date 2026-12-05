@@ -108,7 +108,7 @@ public void scenario_2(String firstName, String lastName, String email, Boolean 
 
 With `enableCompositeSteps = true`, the sub-steps of a composite step refer to the values of its vertical table by
 name. `"<$street>"` is the value next to `street`, which works when the table has a single value column; with more
-value columns, `"<$street[2]>"` picks the second.
+value columns, `"<$street[1]>"` picks the second, counting from 0.
 
 ```java
 $p1MovesToANewAddress("alice.martin@example.com",

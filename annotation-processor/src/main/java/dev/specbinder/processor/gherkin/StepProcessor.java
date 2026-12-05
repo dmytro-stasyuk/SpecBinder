@@ -6,6 +6,7 @@ import dev.specbinder.processor.exception.ProcessingException;
 import dev.specbinder.processor.gherkin.utils.DataTableCollector;
 import dev.specbinder.processor.gherkin.utils.EnumImportCollector;
 import dev.specbinder.processor.gherkin.utils.RecordMetadata;
+import dev.specbinder.processor.gherkin.utils.StepValues;
 import dev.specbinder.processor.support.LoggingSupport;
 import dev.specbinder.processor.support.OptionsSupport;
 import dev.specbinder.processor.utils.*;
@@ -71,8 +72,6 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
     private CodeBlock stepCall;
     private boolean lastBaseMatchValid = true;
     private ResolvedStepKeyword resolvedStepKeyword;
-
-    private static final Pattern parameterPattern = Pattern.compile("(?<parameter>(\")(?<parameterValue>([^\"\\\\]|\\\\.)*?)(\"))");
 
     /** The {@code $pN} marker standing in for a quoted parameter value in a step pattern. */
     // The start of a line of a constructor argument of a data table row, each argument being on a line of its own
@@ -527,9 +526,11 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         String[] lines = stepText.trim().split("\\n");
         String stepFirstLine = lines[0].trim();
 
-        // Only quoted values are parameters: an Examples placeholder outside double quotes is plain step text
+        // Quoted values are parameters, and so are the Examples placeholders of a Scenario Outline and a sub-step's
+        // references to its parent step outside them
         List<String> parameterValues = new ArrayList<>();
-        String stepPattern = processWithParameterPattern(stepFirstLine, parameterPattern, parameterValues);
+        String stepPattern = StepValues.extract(stepFirstLine, scenarioParameterNames, parentStepReferences != null,
+                parameterValues);
 
         String stepMethodName = MethodNamingUtils.getStepMethodName(stepPattern, step.getKeyword(), resolvedStepKeyword,
                 getOptions().isUseStepKeywordInStepMethodName());
@@ -2080,13 +2081,13 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             List<String> scenarioParameterNames,
             List<Class<?>> scenarioParameterTypes) {
 
+        // Quoted values are parameters, and so are the Examples placeholders of a Scenario Outline and a sub-step's
+        // references to its parent step outside them, numbered in the order they are written
         List<String> parameterValues = new ArrayList<>();
+        String stepPattern = StepValues.extract(stepFirstLine, scenarioParameterNames, parentStepReferences != null,
+                parameterValues);
 
-        String stepPattern = processWithParameterPattern(
-                stepFirstLine, parameterPattern, parameterValues);
-
-        // Look up pre-computed widened types; only quoted values are parameters, so an Examples placeholder outside
-        // double quotes is plain step text
+        // Look up pre-computed widened types
         List<Class<?>> preComputed = preComputedStepTypes.get(stepPattern);
 
         String stepMethodName = MethodNamingUtils.getStepMethodName(stepPattern, stepKeyword, resolvedStepKeyword,
@@ -2133,47 +2134,6 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                 parameterTypes
         );
         return signatureAttributes;
-    }
-
-    private String processWithParameterPattern(
-            String stepFirstLine,
-            Pattern parameterPattern,
-            List<String> parameterValues) {
-
-        int lastParameterEnd = 0;
-
-        StringBuilder stepAnnotationPatternSB = new StringBuilder();
-
-        Matcher matcher = parameterPattern.matcher(stepFirstLine);
-
-        while (matcher.find()) {
-
-            int parameterStart = matcher.start("parameter");
-            int parameterEnd = matcher.end("parameter");
-
-            int searchStartPos = lastParameterEnd;
-            if (searchStartPos < parameterStart) {
-                String before = stepFirstLine.substring(searchStartPos, parameterStart);
-                stepAnnotationPatternSB.append(before);
-            }
-
-            stepAnnotationPatternSB.append("$p" + (parameterValues.size() + 1));
-
-            String parameterValue = matcher.group("parameterValue");
-            parameterValue = parameterValue.replaceAll("\\\\([\"\\\\])", "$1");
-            parameterValues.add(parameterValue);
-
-            lastParameterEnd = parameterEnd;
-        }
-
-        if (lastParameterEnd < stepFirstLine.length()) {
-            // There is some text after the last parameter
-            String after = stepFirstLine.substring(lastParameterEnd);
-            stepAnnotationPatternSB.append(after);
-        }
-
-        String stepAnnotationPattern = stepAnnotationPatternSB.toString();
-        return stepAnnotationPattern;
     }
 
     /**
