@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+### Changed
+
+### Fixed
+
+### Removed
+
+## [2026.53.0] - 2026-12-07
+
+### Added
+
 - Every decimal number in a spec can now be a `BigDecimal`, like `"19.99"`, not only one ending in a zero, with `@Gherkin2JUnitOptions(alwaysUseBigDecimal = true)`. Step values, data tables and Examples tables all reach the steps as exact values of one type, while whole numbers stay whole numbers and step methods written by hand keep their types.
 - In a composite step, an Examples placeholder without quotes, like `<qty>`, is now one of the parent step's values that sub-steps can refer to, and sub-steps can write their references without quotes too, like `<$p1>`.
 
