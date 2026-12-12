@@ -40,7 +40,7 @@ regular methods on a regular class.
 
 ### 5. Type-safe data tables
 
-Pipe delimited gherkin data table rows are automatically mapped to generated Java record-like classes with type-inferred fields — no manual
+Pipe delimited gherkin data table rows are automatically mapped to generated Java records with type-inferred components — no manual
 `Map<String, String>` parsing, no custom converters. Column headers become strongly-typed accessors, so you work with
 `item.name()` and `item.quantity()` instead of `row.get("name")`. This eliminates the repetitive boilerplate of mapping
 string-based table data to domain objects, while the compiler catches mismatched columns or wrong types before tests
@@ -125,55 +125,55 @@ public abstract class CartFeature {
 }
 ```
 
-3. **Compile** the marker class. The generator writes JUnit sources under your build's generated-sources dir.
+3. **Compile** the marker class. The generator writes JUnit sources under your build's generated-sources dir, in the
+package of the spec file's folder (`specs` here).
 
 **Generated class** (default *abstract* mode):
 
 ```java
-package org.mycompany.app;
+package specs;
 
+import dev.specbinder.annotations.output.ScenarioHash;
 import dev.specbinder.annotations.output.SourceFilePath;
-
+import dev.specbinder.annotations.output.SpecDisplayNameGenerator;
+import java.lang.Integer;
 import java.lang.String;
+import java.math.BigDecimal;
 import javax.annotation.processing.Generated;
-
 import org.junit.jupiter.api.ClassOrderer;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestClassOrder;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.mycompany.app.CartFeature;
 
-/**
- * Feature: online shopping cart
- */
+@DisplayName("Feature: Online shopping cart")
+@DisplayNameGeneration(SpecDisplayNameGenerator.class)
 @Generated("dev.specbinder.processor.AnnotationProcessor")
-@DisplayName("cart")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @TestClassOrder(ClassOrderer.OrderAnnotation.class)
 @SourceFilePath("specs/cart.feature")
 public abstract class CartScenarios extends CartFeature {
-
-    public abstract void myCartContains$p1WithQuantity$p2AndUnitPrice$p3(String p1, Integer p2, Double p3);
+    public abstract void myCartContains$p1WithQuantity$p2AndUnitPrice$p3(String p1, Integer p2,
+            BigDecimal p3);
 
     public abstract void iChangeTheQuantityTo$p1(Integer p1);
 
-    public abstract void myCartSubtotalIs$p1(Double p1);
-
-    public abstract void iViewTheCart();
-
-    public abstract void iSeeThe$p1Banner(String p1);
+    public abstract void myCartSubtotalIs$p1(BigDecimal p1);
 
     @Test
     @Order(1)
-    @DisplayName("Scenario: update quantity updates subtotal")
+    @ScenarioHash("0097cf7abc436fc749ce36fe6c5823d7997a40f30b19718ce294243ed1a475c4")
+    @DisplayName("Scenario: Update quantity updates subtotal")
     public void scenario_1() {
         /*
          * Given my cart contains "Wireless Headphones" with quantity "1" and unit price "60.00"
          */
-        myCartContains$p1WithQuantity$p2AndUnitPrice$p3("Wireless Headphones", 1, 60.00);
+        myCartContains$p1WithQuantity$p2AndUnitPrice$p3("Wireless Headphones", 1, new BigDecimal("60.00"));
         /*
          * When I change the quantity to "2"
          */
@@ -181,22 +181,27 @@ public abstract class CartScenarios extends CartFeature {
         /*
          * Then my cart subtotal is "120.00"
          */
-        myCartSubtotalIs$p1(120.00);
+        myCartSubtotalIs$p1(new BigDecimal("120.00"));
     }
+
+    public abstract void iViewTheCart();
+
+    public abstract void iSeeThe$p1Banner(String p1);
 
     @Nested
     @Order(1)
     @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-    @DisplayName("Rule: free shipping applies to orders over €50")
+    @DisplayName("Rule: Free shipping applies to orders over €50")
     public class Rule_1 {
         @Test
         @Order(1)
-        @DisplayName("Scenario: show free-shipping banner when threshold is met")
-        public void scenario_1() {
+        @ScenarioHash("9c1df8ba636e8a025ac073eaa6b0d75f42cc0898ab07b1ab51372a26ba943ef6")
+        @DisplayName("Scenario: Show free-shipping banner when threshold is met")
+        public void rule_1_scenario_1() {
             /*
              * Given my cart subtotal is "55.00"
              */
-            myCartSubtotalIs$p1(55.00);
+            myCartSubtotalIs$p1(new BigDecimal("55.00"));
             /*
              * When I view the cart
              */
@@ -217,10 +222,14 @@ public abstract class CartScenarios extends CartFeature {
 ```java
 package org.mycompany.app;
 
+import java.math.BigDecimal;
+import specs.CartScenarios;
+
 public class CartTest extends CartScenarios {
 
     @Override
-    public void myCartContains$p1WithQuantity$p2AndUnitPrice$p3(String itemName, Integer quantity, Double unitPrice) {
+    public void myCartContains$p1WithQuantity$p2AndUnitPrice$p3(String itemName, Integer quantity,
+                                                                BigDecimal unitPrice) {
         /* real implementation here */
     }
 
@@ -230,7 +239,7 @@ public class CartTest extends CartScenarios {
     }
 
     @Override
-    public void myCartSubtotalIs$p1(Double expectedSubtotal) {
+    public void myCartSubtotalIs$p1(BigDecimal expectedSubtotal) {
         /* real implementation here */
     }
 
@@ -262,7 +271,7 @@ and from getting-started example-8 onward the spec files sit next to their marke
 <tr><td colspan="2"><code>examples/</code></td></tr>
 <tr><td colspan="2">├── <code>getting-started/</code> — <em>Fundamentals, one concept at a time</em></td></tr>
 <tr><td>│ &ensp; ├── <a href="examples/getting-started/example-1/README.md">Hello World</a></td><td>Simplest possible feature</td></tr>
-<tr><td>│ &ensp; ├── <a href="examples/getting-started/example-2/README.md">Step Parameters</a></td><td>Type inference (String, Integer, Double, Boolean, Character)</td></tr>
+<tr><td>│ &ensp; ├── <a href="examples/getting-started/example-2/README.md">Step Parameters</a></td><td>Type inference (String, Integer, Double, BigDecimal, Boolean, Character)</td></tr>
 <tr><td>│ &ensp; ├── <a href="examples/getting-started/example-3/README.md">Step Reuse and Scenario State</a></td><td>One method per distinct step; scenario state in the test class, fresh for each scenario</td></tr>
 <tr><td>│ &ensp; ├── <a href="examples/getting-started/example-4/README.md">Rules</a></td><td>Nested scenarios with Rule blocks</td></tr>
 <tr><td>│ &ensp; ├── <a href="examples/getting-started/example-5/README.md">Background</a></td><td>Feature-level and rule-level backgrounds</td></tr>
@@ -271,7 +280,7 @@ and from getting-started example-8 onward the spec files sit next to their marke
 <tr><td>│ &ensp; └── <a href="examples/getting-started/example-8/README.md">Co-located Spec Files</a></td><td>Convention-based discovery with bare @Gherkin2JUnit</td></tr>
 <tr><td>│</td><td></td></tr>
 <tr><td colspan="2">├── <code>common-use-cases/</code> — <em>Real-world patterns</em></td></tr>
-<tr><td>│ &ensp; ├── <a href="examples/common-use-cases/example-1/README.md">Data Tables</a></td><td>Type-safe generated Param classes (LIST_OF_OBJECT_PARAMS, the default mode)</td></tr>
+<tr><td>│ &ensp; ├── <a href="examples/common-use-cases/example-1/README.md">Data Tables</a></td><td>Type-safe generated Param records (LIST_OF_OBJECT_PARAMS, the default mode)</td></tr>
 <tr><td>│ &ensp; ├── <a href="examples/common-use-cases/example-2/README.md">DocStrings</a></td><td>Multi-line input (JSON, plain text) and typed doc strings (json, image, svg, html)</td></tr>
 <tr><td>│ &ensp; ├── <a href="examples/common-use-cases/example-3/README.md">Sharing Steps via a Base Class</a></td><td>Common step implementations reused across features</td></tr>
 <tr><td>│ &ensp; ├── <a href="examples/common-use-cases/example-4/README.md">Type Refinement with Enums</a></td><td>Compile-time safety for data table and step parameter values</td></tr>
@@ -318,6 +327,10 @@ details.
   runner and in build reports. A `@DisplayName` on your own class still takes precedence.
   Note this is separate from the generated **class name**, which comes from the spec file name — see
   [Details of mapping Gherkin → JUnit](#details-of-mapping-gherkin--junit).
++ A spec can open with any English word for Feature: Gherkin's own `Feature:`, `Ability:` and `Business Need:`, and
+  `User Story:` and `Narrative:`, which SpecBinder adds with nothing to configure. They are English keywords, so they
+  work wherever English keywords do (see *Keywords in other languages* below), and the display name keeps the word
+  the spec uses — `User Story: Checkout` gives `@DisplayName("User Story: Checkout")`.
 
 <table>
   <tr>
@@ -552,7 +565,8 @@ public class CartFeatureTest extends CartFeature {
 #### Quoted arguments → method parameters & call sites
 
 + Every "**&lt;value&gt;**" in the step becomes a method parameter. The generator infers the type from the quoted value:
-  `"true"`/`"false"` → `Boolean`, integer literals → `Integer` (or `Long` if too large), decimal literals → `Double`,
+  `"true"`/`"false"` → `Boolean`, integer literals → `Integer` (or `Long` if too large, or `String` if written with
+  leading zeros, like `"0042"`), decimal literals → `Double` (or `BigDecimal` if they end in a zero, like `"60.00"`),
   single characters → `Character`, everything else → `String`.
 
 + The quoted values are removed from the method name and passed as arguments from the generated scenario method in
@@ -583,7 +597,7 @@ Then my cart subtotal is "120.00"
 ```java
 
 // Generated step methods (with failing stubs)
-void myCartContains$p1WithQuantity$p2AndUnitPrice$p3(String p1, Integer p2, Double p3) {
+void myCartContains$p1WithQuantity$p2AndUnitPrice$p3(String p1, Integer p2, BigDecimal p3) {
     Assertions.fail("Step is not yet implemented");
 }
 
@@ -591,16 +605,16 @@ void iChangeTheQuantityTo$p1(Integer p1) {
     Assertions.fail("Step is not yet implemented");
 }
 
-void myCartSubtotalIs$p1(Double p1) {
+void myCartSubtotalIs$p1(BigDecimal p1) {
     Assertions.fail("Step is not yet implemented");
 }
 
 // Generated scenario method (calls)
-myCartContains$p1WithQuantity$p2AndUnitPrice$p3("Wireless Headphones", 1, 60.00);
+myCartContains$p1WithQuantity$p2AndUnitPrice$p3("Wireless Headphones", 1, new BigDecimal("60.00"));
 
 iChangeTheQuantityTo$p1(2);
 
-myCartSubtotalIs$p1(120.00);
+myCartSubtotalIs$p1(new BigDecimal("120.00"));
 
 ```
 
@@ -651,7 +665,7 @@ Feature: Shopping cart totals and shipping
 public class CartFeatureTest extends CartFeature {
 
     public void myCartContains$p1WithQuantity$p2AndUnitPrice$p3(String p1, Integer p2,
-                                                                Double p3) {
+                                                                BigDecimal p3) {
         Assertions.fail("Step is not yet implemented");
     }
 
@@ -659,7 +673,7 @@ public class CartFeatureTest extends CartFeature {
         Assertions.fail("Step is not yet implemented");
     }
 
-    public void myCartSubtotalIs$p1(Double p1) {
+    public void myCartSubtotalIs$p1(BigDecimal p1) {
         Assertions.fail("Step is not yet implemented");
     }
 
@@ -678,7 +692,7 @@ public class CartFeatureTest extends CartFeature {
         /**
          * Given my cart contains "Wireless Headphones" with quantity "1" and unit price "60.00"
          */
-        myCartContains$p1WithQuantity$p2AndUnitPrice$p3("Wireless Headphones", 1, 60.00);
+        myCartContains$p1WithQuantity$p2AndUnitPrice$p3("Wireless Headphones", 1, new BigDecimal("60.00"));
         /**
          * When I change the quantity to "2"
          */
@@ -686,7 +700,7 @@ public class CartFeatureTest extends CartFeature {
         /**
          * Then my cart subtotal is "120.00"
          */
-        myCartSubtotalIs$p1(120.00);
+        myCartSubtotalIs$p1(new BigDecimal("120.00"));
     }
 
     @Nested
@@ -701,7 +715,7 @@ public class CartFeatureTest extends CartFeature {
             /**
              * Given my cart subtotal is "55.00"
              */
-            myCartSubtotalIs$p1(55.00);
+            myCartSubtotalIs$p1(new BigDecimal("55.00"));
             /**
              * When I view the cart
              */
@@ -872,7 +886,7 @@ Feature: Shopping cart totals and shipping
  */
 public class CartFeatureTest extends CartFeature {
 
-    public void myCartSubtotalIs$p1(Double p1) {
+    public void myCartSubtotalIs$p1(BigDecimal p1) {
         Assertions.fail("Step is not yet implemented");
     }
 
@@ -890,7 +904,7 @@ public class CartFeatureTest extends CartFeature {
             /**
              * Given my cart subtotal is "45.00"
              */
-            myCartSubtotalIs$p1(45.00);
+            myCartSubtotalIs$p1(new BigDecimal("45.00"));
         }
     }
 }
@@ -972,7 +986,7 @@ public class CartFeatureTest extends CartFeature {
         Assertions.fail("Step is not yet implemented");
     }
 
-    public void myCartSubtotalIs$p1(Double p1) {
+    public void myCartSubtotalIs$p1(BigDecimal p1) {
         Assertions.fail("Step is not yet implemented");
     }
 
@@ -999,7 +1013,7 @@ public class CartFeatureTest extends CartFeature {
             /**
              * And my cart subtotal is "55.00"
              */
-            myCartSubtotalIs$p1(55.00);
+            myCartSubtotalIs$p1(new BigDecimal("55.00"));
         }
 
         @Test
@@ -1056,7 +1070,8 @@ Its body is the *template* of the outline; the concrete values come from the `Ex
                 """
 )
 @DisplayName("Scenario Outline: Subtotal updates when quantity changes")
-public void scenario_1(String name, Integer startQty, Double price, Integer newQty, Double expectedSubtotal) { ...}
+public void scenario_1(String name, Integer startQty, BigDecimal price, Integer newQty,
+        BigDecimal expectedSubtotal) { ...}
 ```
 
 #### 2) `Examples` table → `@CsvSource(textBlock = …)`
@@ -1131,7 +1146,7 @@ Feature: Shopping cart totals and shipping
 public class CartFeatureTest extends CartFeature {
 
     public void myCartContains$p1WithQuantity$p2AndUnitPrice$p3(String p1, Integer p2,
-                                                                Double p3) {
+                                                                BigDecimal p3) {
         Assertions.fail("Step is not yet implemented");
     }
 
@@ -1139,7 +1154,7 @@ public class CartFeatureTest extends CartFeature {
         Assertions.fail("Step is not yet implemented");
     }
 
-    public void myCartSubtotalIs$p1(Double p1) {
+    public void myCartSubtotalIs$p1(BigDecimal p1) {
         Assertions.fail("Step is not yet implemented");
     }
 
@@ -1156,8 +1171,8 @@ public class CartFeatureTest extends CartFeature {
                     """
     )
     @Order(1)
-    public void scenario_1(String name, Integer startqty, Double price, Integer newqty,
-                           Double expectedSubtotal) {
+    public void scenario_1(String name, Integer startqty, BigDecimal price, Integer newqty,
+                           BigDecimal expectedSubtotal) {
         /**
          * Given my cart contains "<name>" with quantity "<startQty>" and unit price "<price>"
          */
@@ -1191,9 +1206,10 @@ public class CartFeatureTest extends CartFeature {
   cell values. Empty cells become `null` by default; use `''` (two single quotes) to represent an empty string.
 
 * **Types:** The generator infers parameter types from cell values: `"true"`/`"false"` → `Boolean`, integer literals →
-  `Integer` (or `Long`), decimal literals → `Double`, single characters → `Character`, everything else → `String`. All
-  values in a column must be compatible with the inferred type; if any value doesn't fit, the column falls back to
-  `String`.
+  `Integer` (or `Long`), decimal literals → `Double` (or `BigDecimal` if one of them ends in a zero, like `60.00`),
+  single characters → `Character`, everything else → `String`. A whole number written with leading zeros, like
+  `0042`, makes the column a `String`. All values in a column must be compatible with the inferred type; if any value
+  doesn't fit, the column falls back to `String`.
 
 </details>
 
@@ -1212,7 +1228,9 @@ public class CartFeatureTest extends CartFeature {
 * The **DocString body** (the lines between the triple quotes) is passed **verbatim**: newlines and indentation are *
   *preserved**.
 
-* At the call site, the generator uses a **Java text block** (`"""…"""`) so formatting is retained.
+* At the call site, the generator uses a **Java text block** (`"""…"""`) so formatting is retained. Its last line
+  ends with `\`, so the value has **no line break at its end**: the step gets exactly the text between the triple
+  quotes.
 
 * Gherkin allows **either** a DocString **or** a Data Table on a step, not both; the generator follows that rule.
 
@@ -1254,7 +1272,7 @@ iSubmitAShippingAddress("""
   "line1": "Baker St 221B",
   "city": "London",
   "country": "UK"
-}
+}\
 """);
 
 ```
@@ -1335,9 +1353,11 @@ Feature: Shopping cart totals and shipping
 
 #### `LIST_OF_OBJECT_PARAMS` (default)
 
-Generates a **record-like inner class** per table (named after the last word of the step text + `Param` suffix).
-Each column header becomes a typed field with automatic type inference (precedence: `Boolean`, `Integer`, `Long`,
-`Double`, `Character`, then `String`). Each data row becomes a `new ParamType(...)` constructor call inside `List.of(...)`.
+Generates a **record** per table (named after the last word of the step text + `Param` suffix).
+Each column header becomes a typed record component with automatic type inference (precedence: `Boolean`, `Integer`,
+`Long`, `BigDecimal` when a decimal in the column ends in a zero, `Double`, `Character`, then `String`; a whole number
+written with leading zeros makes the column a `String`). Each data row becomes a `new ParamType(...)` constructor call
+inside `List.of(...)`.
 
 <table>
   <tr>
@@ -1369,36 +1389,19 @@ myCartContainsTheFollowingItems(
                 new ItemsParam(
                         “Wireless Headphones”,
                         1,
-                        60.00,
+                        new BigDecimal("60.00"),
                         “electronics”
                 ),
                 new ItemsParam(
                         “Coffee Beans 1kg”,
                         2,
-                        15.50,
+                        new BigDecimal("15.50"),
                         “grocery”
                 )
         ));
 
-// Generated inner class
-public static class ItemsParam {
-    private final String name;
-    private final Integer qty;
-    private final Double price;
-    private final String category;
-
-    public ItemsParam(String name, Integer qty,
-                         Double price, String category) {
-        this.name = name;
-        this.qty = qty;
-        this.price = price;
-        this.category = category;
-    }
-
-    public String name()      { return this.name; }
-    public Integer qty()      { return this.qty; }
-    public Double price()     { return this.price; }
-    public String category()  { return this.category; }
+// Generated record
+public record ItemsParam(String name, Integer qty, BigDecimal price, String category) {
 }
 ```
 
@@ -1407,8 +1410,8 @@ public static class ItemsParam {
 </table>
 
 **Improving type safety further:** Once the code is generated, you can move the step method stub and
-the `ItemsParam` class into your marker/base class and refine the field types — for example, changing a
-`String` field to an `enum`. On the next generation run, the generator detects your class in the hierarchy
+the `ItemsParam` record into your marker/base class and refine its component types — for example, changing a
+`String` component to an `enum`. On the next generation run, the generator detects your record in the hierarchy
 and uses it instead of generating a new one. If a value in the spec file doesn't match a valid enum constant,
 you get a **compilation error** — catching data mismatches at compile time rather than at runtime.
 
@@ -1416,13 +1419,8 @@ you get a **compilation error** — catching data mismatches at compile time rat
 // In your marker class — refined from the generated version
 public enum Category { electronics, grocery }
 
-public static class ItemsParam {
-    private final String name;
-    private final Integer qty;
-    private final Double price;
-    private final Category category;  // was String, now enum
-
-    // constructor, accessors ...
+// category was String, now enum
+public record ItemsParam(String name, Integer qty, BigDecimal price, Category category) {
 }
 
 public void myCartContainsTheFollowingItems(List<ItemsParam> items) {
@@ -1440,7 +1438,7 @@ Given my cart contains the following items:
   | Yoga Mat            | 1   | 25.00 | sports      |
 ```
 
-The generator uses your `ItemsParam` class from the base class and the generated test class now calls the inherited step method:
+The generator uses your `ItemsParam` record from the base class and the generated test class now calls the inherited step method:
 
 ```java
 // Generated test class — compilation error!
@@ -1449,19 +1447,19 @@ myCartContainsTheFollowingItems(
                 new ItemsParam(
                         "Wireless Headphones",
                         1,
-                        60.00,
+                        new BigDecimal("60.00"),
                         Category.electronics
                 ),
                 new ItemsParam(
                         "Coffee Beans 1kg",
                         2,
-                        15.50,
+                        new BigDecimal("15.50"),
                         Category.grocery
                 ),
                 new ItemsParam(
                         "Yoga Mat",
                         1,
-                        25.00,
+                        new BigDecimal("25.00"),
                         "sports"  // ❌ compile error: String cannot be converted to Category
                 )
         ));
@@ -1748,7 +1746,7 @@ public class CartFeatureTest extends CartFeature {
             /**
              * Given my cart subtotal is "55.00"
              */
-            myCartSubtotalIs$p1(55.00);
+            myCartSubtotalIs$p1(new BigDecimal("55.00"));
             /**
              * When I view the cart
              */
@@ -1843,7 +1841,7 @@ public class CartFeatureTest extends CartFeature {
   ```
 
 * **Added or replacing:** synonyms are accepted next to a keyword's usual words; with `replace = true` they are its
-  only words, so above `Feature:` no longer starts a spec.
+  only words, so above neither `Feature:` nor `User Story:` and `Narrative:` start a spec any more.
 * **On top of every language:** synonyms apply to specs read with `keywordLanguages` and to specs with a
   `# language:` header alike.
 * **A synonym takes its word over:** a synonym that is another keyword's word in a configured language means the
@@ -2034,7 +2032,7 @@ generated field names and test method parameter names.
 
 ## Installation
 
-> **Requirements:** Java **21+**, JUnit 5, Maven/Gradle with **annotation processing** enabled, IDE with APT enabled (
+> **Requirements:** Java **17+**, JUnit 5, Maven/Gradle with **annotation processing** enabled, IDE with APT enabled (
 > e.g., IntelliJ).
 
 ### Maven pom.xml configuration
@@ -2055,7 +2053,7 @@ generated field names and test method parameter names.
         <groupId>dev.specbinder</groupId>
         <artifactId>annotation-processor</artifactId>
         <version>2026.39.0</version>
-        <scope>provided</scope>
+        <scope>test</scope>
     </dependency>
 </dependencies>
 ```

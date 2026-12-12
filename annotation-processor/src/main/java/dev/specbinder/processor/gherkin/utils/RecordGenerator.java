@@ -1,6 +1,9 @@
 package dev.specbinder.processor.gherkin.utils;
 
-import com.squareup.javapoet.*;
+import com.palantir.javapoet.ClassName;
+import com.palantir.javapoet.MethodSpec;
+import com.palantir.javapoet.TypeName;
+import com.palantir.javapoet.TypeSpec;
 import dev.specbinder.processor.utils.ParameterNamingUtils;
 
 import javax.lang.model.element.Modifier;
@@ -8,10 +11,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Generates JavaPoet TypeSpec for record-like class types based on RecordMetadata.
- * Since JavaPoet 1.13.0 doesn't support Java records directly, we generate
- * an immutable class that behaves like a record (public static class with
- * private final fields and public accessor methods).
+ * Generates the record a data table's rows are mapped to, based on RecordMetadata.
  */
 public class RecordGenerator {
 
@@ -25,60 +25,29 @@ public class RecordGenerator {
     }
 
     /**
-     * Generates a record-style class TypeSpec from RecordMetadata.
-     * The generated class will be public static, with private final fields
-     * and public accessor methods for each column.
-     * Field names are sanitized to valid Java identifiers using ParameterNamingUtils.
-     * Field types are inferred from the column types in the metadata.
+     * Generates a public record with a component for each data table column, in column order.
+     * Component names are sanitized to valid Java identifiers using ParameterNamingUtils.
+     * Component types are inferred from the column types in the metadata.
      *
      * @param metadata the record metadata containing name and column information
-     * @return a TypeSpec representing the record-like class type
+     * @return a TypeSpec representing the record
      */
     public static TypeSpec generateRecord(RecordMetadata metadata) {
-        String recordName = metadata.getRecordName();
         List<String> columnNames = metadata.getColumnNames();
         List<String> columnTypes = metadata.getColumnTypes();
 
-        // Create a public static class (record-like pattern)
-        TypeSpec.Builder classBuilder = TypeSpec.classBuilder(recordName)
-                .addModifiers(Modifier.PUBLIC, Modifier.STATIC);
-
-        // Build constructor parameters and add fields
-        MethodSpec.Builder constructorBuilder = MethodSpec.constructorBuilder()
-                .addModifiers(Modifier.PUBLIC);
-
+        // The canonical constructor's parameters are the record's components
+        MethodSpec.Builder componentsBuilder = MethodSpec.constructorBuilder();
         for (int i = 0; i < columnNames.size(); i++) {
-            String columnName = columnNames.get(i);
-            String columnType = columnTypes.get(i);
-
-            // Convert column name to valid Java field name (camelCase)
-            String fieldName = ParameterNamingUtils.toMethodParameterName(columnName);
-
-            // Get the TypeName for the inferred type
-            TypeName fieldType = getTypeNameForColumnType(columnType);
-
-            // Add private final field
-            FieldSpec field = FieldSpec.builder(fieldType, fieldName)
-                    .addModifiers(Modifier.PRIVATE, Modifier.FINAL)
-                    .build();
-            classBuilder.addField(field);
-
-            // Add parameter to constructor
-            constructorBuilder.addParameter(fieldType, fieldName);
-            constructorBuilder.addStatement("this.$N = $N", fieldName, fieldName);
-
-            // Add public accessor method (same name as field, record-style)
-            MethodSpec accessor = MethodSpec.methodBuilder(fieldName)
-                    .addModifiers(Modifier.PUBLIC)
-                    .returns(fieldType)
-                    .addStatement("return this.$N", fieldName)
-                    .build();
-            classBuilder.addMethod(accessor);
+            String componentName = ParameterNamingUtils.toMethodParameterName(columnNames.get(i));
+            componentsBuilder.addParameter(getTypeNameForColumnType(columnTypes.get(i)), componentName);
         }
 
-        classBuilder.addMethod(constructorBuilder.build());
-
-        return classBuilder.build();
+        // A nested record is implicitly static, so it's only declared public
+        return TypeSpec.recordBuilder(metadata.getRecordName())
+                .addModifiers(Modifier.PUBLIC)
+                .recordConstructor(componentsBuilder.build())
+                .build();
     }
 
     /**

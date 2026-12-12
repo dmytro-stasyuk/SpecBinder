@@ -66,7 +66,7 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
 
     @Override
     public void theOrderShouldShowTheFollowingPromotionDetails(List<DetailsParam> expectedDetails) {
-        Promotion promotion = PROMOTIONS.get(cart.getFirst());
+        Promotion promotion = PROMOTIONS.get(cart.get(0));
         Map<String, String> details = new LinkedHashMap<>();
         details.put("promotion", promotion.code());
         details.put("channel", "web");

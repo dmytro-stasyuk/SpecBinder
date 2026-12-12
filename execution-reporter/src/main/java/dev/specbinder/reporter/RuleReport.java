@@ -3,8 +3,8 @@ package dev.specbinder.reporter;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @JsonPropertyOrder({"id", "displayName", "description", "scenarios"})
 public class RuleReport {
@@ -16,7 +16,7 @@ public class RuleReport {
     private List<ScenarioNode> scenarios;
 
     public RuleReport() {
-        this.scenarios = new ArrayList<>();
+        this.scenarios = new CopyOnWriteArrayList<>();
     }
 
     public String getId() {
@@ -48,6 +48,6 @@ public class RuleReport {
     }
 
     public void setScenarios(List<ScenarioNode> scenarios) {
-        this.scenarios = scenarios;
+        this.scenarios = scenarios == null ? null : new CopyOnWriteArrayList<>(scenarios);
     }
 }

@@ -147,9 +147,9 @@ When creating or updating Java code, **avoid using Java reflection** (e.g., `Cla
 
 ## Technology Stack
 
-- **Java:** 21+ (`maven-compiler-plugin` `<release>21</release>` in the root `pom.xml`)
+- **Java:** 17+ (`maven-compiler-plugin` `<release>17</release>` in the root `pom.xml` and the annotation processor's own)
 - **Build:** Maven 3.x
-- **Code Generation:** JavaPoet 1.13.0
+- **Code Generation:** Palantir JavaPoet 0.24.0 (`com.palantir.javapoet`, the maintained fork of Square's JavaPoet)
 - **Gherkin Parsing:** Cucumber Java 7.23.0
 - **Testing:** JUnit 5.10.2, Mockito 5.18.0, Cucumber JUnit Platform Engine 7.14.0
 - **APT Registration:** Google Auto Service 1.1.1

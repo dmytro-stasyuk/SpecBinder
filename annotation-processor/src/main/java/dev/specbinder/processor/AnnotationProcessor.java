@@ -1,10 +1,10 @@
 package dev.specbinder.processor;
 
 import com.google.auto.service.AutoService;
-import com.squareup.javapoet.AnnotationSpec;
-import com.squareup.javapoet.JavaFile;
-import com.squareup.javapoet.MethodSpec;
-import com.squareup.javapoet.TypeSpec;
+import com.palantir.javapoet.AnnotationSpec;
+import com.palantir.javapoet.JavaFile;
+import com.palantir.javapoet.MethodSpec;
+import com.palantir.javapoet.TypeSpec;
 import dev.specbinder.annotations.Gherkin2JUnit;
 import dev.specbinder.annotations.Gherkin2JUnitOptions.Verbosity;
 import dev.specbinder.processor.config.GeneratorOptions;
@@ -38,7 +38,6 @@ import java.util.*;
  * Annotation processor that generates JUnit test subclasses for classes annotated with {@link Gherkin2JUnit} annotation.
  */
 @SupportedAnnotationTypes("dev.specbinder.annotations.Gherkin2JUnit")
-@SupportedSourceVersion(SourceVersion.RELEASE_21)
 @SupportedOptions({"specbinder.verbosity"})
 @AutoService(Processor.class)
 public class AnnotationProcessor extends AbstractProcessor implements LoggingSupport {
@@ -217,7 +216,7 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
                             continue;
                         }
 
-                        emitProgressGeneratedClass(generatorOptions, getFullyQualifiedClassName(result.javaFile), result.javaFile.typeSpec);
+                        emitProgressGeneratedClass(generatorOptions, getFullyQualifiedClassName(result.javaFile), result.javaFile.typeSpec());
 
                         // Write the generated file
                         writeGeneratedFile(result, annotatedClass, generatorOptions);
@@ -254,7 +253,7 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
                     String fullyQualifiedClassName = getFullyQualifiedClassName(result.javaFile);
 
                     if (allGeneratedClassNames.containsKey(fullyQualifiedClassName)) {
-                        String errorMessage = "Duplicate generated class name '" + result.javaFile.typeSpec.name +
+                        String errorMessage = "Duplicate generated class name '" + result.javaFile.typeSpec().name() +
                                 "' would be generated for feature file '" + annotationValue + "'. " +
                                 "Previously generated " + allGeneratedClassNames.get(fullyQualifiedClassName);
                         logError(errorMessage);
@@ -264,7 +263,7 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
                     allGeneratedClassNames.put(fullyQualifiedClassName,
                         "from @Gherkin2JUnit on " + annotatedClass.getQualifiedName() + " for " + annotationValue);
 
-                    emitProgressGeneratedClass(generatorOptions, fullyQualifiedClassName, result.javaFile.typeSpec);
+                    emitProgressGeneratedClass(generatorOptions, fullyQualifiedClassName, result.javaFile.typeSpec());
 
                     // Write the generated file
                     writeGeneratedFile(result, annotatedClass, generatorOptions);
@@ -337,8 +336,8 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
     private void overwriteExistingGeneratedFile(TestSubclassCreator.GeneratedFileResult result, String fullyQualifiedName, TypeElement annotatedClass) {
         try {
             Filer filer = getProcessingEnv().getFiler();
-            String packageName = result.javaFile.packageName;
-            String fileName = result.javaFile.typeSpec.name + ".java";
+            String packageName = result.javaFile.packageName();
+            String fileName = result.javaFile.typeSpec().name() + ".java";
 
             // Use the Filer to locate the SOURCE_OUTPUT directory for this package
             FileObject existing = filer.getResource(StandardLocation.SOURCE_OUTPUT, packageName, fileName);
@@ -359,9 +358,9 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
      * Gets the fully qualified class name from a JavaFile.
      */
     private String getFullyQualifiedClassName(JavaFile javaFile) {
-        return javaFile.packageName.isEmpty()
-                ? javaFile.typeSpec.name
-                : javaFile.packageName + "." + javaFile.typeSpec.name;
+        return javaFile.packageName().isEmpty()
+                ? javaFile.typeSpec().name()
+                : javaFile.packageName() + "." + javaFile.typeSpec().name();
     }
 
     private void writeGeneratedSourceFileNextToAnnotatedClass(TestSubclassCreator.GeneratedFileResult result, TypeElement annotatedClass, GeneratorOptions generatorOptions) throws IOException {
@@ -485,16 +484,16 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
 
     private static int countTestMethods(TypeSpec typeSpec) {
         int count = 0;
-        for (MethodSpec method : typeSpec.methodSpecs) {
-            for (AnnotationSpec ann : method.annotations) {
-                String name = ann.type.toString();
+        for (MethodSpec method : typeSpec.methodSpecs()) {
+            for (AnnotationSpec ann : method.annotations()) {
+                String name = ann.type().toString();
                 if (name.endsWith(".Test") || name.endsWith(".ParameterizedTest")) {
                     count++;
                     break;
                 }
             }
         }
-        for (TypeSpec nested : typeSpec.typeSpecs) {
+        for (TypeSpec nested : typeSpec.typeSpecs()) {
             count += countTestMethods(nested);
         }
         return count;
@@ -502,7 +501,7 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
 
     private static int countStepMethods(TypeSpec typeSpec) {
         int count = 0;
-        for (MethodSpec method : typeSpec.methodSpecs) {
+        for (MethodSpec method : typeSpec.methodSpecs()) {
             if (method.isConstructor()) {
                 continue;
             }
@@ -511,15 +510,15 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
             }
             count++;
         }
-        for (TypeSpec nested : typeSpec.typeSpecs) {
+        for (TypeSpec nested : typeSpec.typeSpecs()) {
             count += countStepMethods(nested);
         }
         return count;
     }
 
     private static boolean hasNonStepAnnotation(MethodSpec method) {
-        for (AnnotationSpec ann : method.annotations) {
-            String name = ann.type.toString();
+        for (AnnotationSpec ann : method.annotations()) {
+            String name = ann.type().toString();
             if (name.endsWith(".Test")
                     || name.endsWith(".ParameterizedTest")
                     || name.endsWith(".BeforeEach")
@@ -711,9 +710,13 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
         return processingEnv;
     }
 
+    /**
+     * The newest source version of the JDK compiling the project: SpecBinder runs on Java 17 and later, and reads
+     * nothing in the sources that a newer version would change.
+     */
     @Override
     public SourceVersion getSupportedSourceVersion() {
-        return SourceVersion.RELEASE_21;
+        return SourceVersion.latestSupported();
     }
 
     /**

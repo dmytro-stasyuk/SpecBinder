@@ -1,38 +1,22 @@
 # Example 1: Data Tables (LIST_OF_OBJECT_PARAMS)
 
-Demonstrates the default data table mode where Gherkin data tables generate type-safe inner classes with typed accessors — no Cucumber dependency required.
+Demonstrates the default data table mode where Gherkin data tables generate type-safe records with typed accessors — no Cucumber dependency required.
 
 ## What this demonstrates
 
-- Data tables generate inner `Param` classes (named after the last word of the step text + `Param`)
-- Column headers become typed fields with automatic type inference
+- Data tables generate `Param` records (named after the last word of the step text + `Param`)
+- Column headers become typed record components with automatic type inference
 - Type inference per column: `Integer`, `Double`, `BigDecimal` (for a decimal ending in a zero, like `12.50`), `Boolean`, `String`, etc.
-- Readable column headers (e.g. `unit price`) are sanitized to Java field names (`unitPrice`)
+- Readable column headers (e.g. `unit price`) are sanitized to Java component names (`unitPrice`)
 - Rows become `new ParamType(...)` calls inside `List.of(...)`
-- Multiple data tables in the same feature produce separate inner classes
+- Multiple data tables in the same feature produce separate records
 
-## Generated inner class example
+## Generated record example
 
 For the step `Given my cart contains the following products:`, the generator produces:
 
 ```java
-public static class ProductsParam {
-    private final String name;
-    private final Integer qty;
-    private final BigDecimal unitPrice;
-    private final Boolean inStock;
-
-    public ProductsParam(String name, Integer qty, BigDecimal unitPrice, Boolean inStock) {
-        this.name = name;
-        this.qty = qty;
-        this.unitPrice = unitPrice;
-        this.inStock = inStock;
-    }
-
-    public String name()       { return this.name; }
-    public Integer qty()       { return this.qty; }
-    public BigDecimal unitPrice()  { return this.unitPrice; }
-    public Boolean inStock()   { return this.inStock; }
+public record ProductsParam(String name, Integer qty, BigDecimal unitPrice, Boolean inStock) {
 }
 ```
 
@@ -63,15 +47,15 @@ myCartContainsTheFollowingProducts(
 
 ```
 ShoppingCartFeature.java          (marker class, @Gherkin2JUnit)
-  └→ ShoppingCartScenarios.java   (generated, abstract, contains the Param classes and @Test methods)
+  └→ ShoppingCartScenarios.java   (generated, abstract, contains the Param records and @Test methods)
       └→ ShoppingCartTest.java    (your concrete class, implements step methods)
 ```
 
 ## Key points
 
-- Each unique data table shape generates its own `Param` class
-- The class name is derived from the last word before the colon in the step text
-- Fields use accessor methods (not `getX()`) for a record-like API
-- No Cucumber dependency — pure Java classes
+- Each unique data table shape generates its own `Param` record
+- The record name is derived from the last word before the colon in the step text
+- Rows are read through the record accessors (`name()`, not `getName()`), and rows holding the same values are equal
+- No Cucumber dependency — plain Java records
 - The concrete `ShoppingCartTest` reads table rows through the typed accessors — `product.qty()` is an `Integer`,
   `product.inStock()` a `Boolean` — with no string parsing

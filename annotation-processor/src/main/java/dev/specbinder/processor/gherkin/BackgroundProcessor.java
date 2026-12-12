@@ -1,9 +1,9 @@
 package dev.specbinder.processor.gherkin;
 
-import com.squareup.javapoet.AnnotationSpec;
-import com.squareup.javapoet.MethodSpec;
-import com.squareup.javapoet.ParameterSpec;
-import com.squareup.javapoet.TypeSpec;
+import com.palantir.javapoet.AnnotationSpec;
+import com.palantir.javapoet.MethodSpec;
+import com.palantir.javapoet.ParameterSpec;
+import com.palantir.javapoet.TypeSpec;
 import dev.specbinder.processor.config.GeneratorOptions;
 import dev.specbinder.processor.gherkin.utils.DataTableCollector;
 import dev.specbinder.processor.gherkin.utils.EnumImportCollector;
@@ -13,6 +13,7 @@ import dev.specbinder.processor.support.OptionsSupport;
 import dev.specbinder.processor.utils.DescriptionEmitter;
 import dev.specbinder.processor.utils.ElementMethodUtils;
 import dev.specbinder.processor.utils.JavaDocUtils;
+import dev.specbinder.processor.utils.JavaPoetUtils;
 import dev.specbinder.processor.utils.StepKeywordUtils.ResolvedStepKeyword;
 import io.cucumber.messages.types.Background;
 import io.cucumber.messages.types.Step;
@@ -76,8 +77,6 @@ class BackgroundProcessor implements LoggingSupport, OptionsSupport, BaseTypeSup
             TypeSpec.Builder classBuilder,
             String backgroundMethodName) {
 
-        List<MethodSpec> allMethodSpecs = classBuilder.methodSpecs;
-
         List<Step> backgroundSteps = background.getSteps();
         List<MethodSpec> backgroundStepsMethodSpecs = new ArrayList<>(backgroundSteps.size());
         List<ResolvedStepKeyword> resolvedStepKeywords = new ArrayList<>(backgroundSteps.size());
@@ -103,7 +102,7 @@ class BackgroundProcessor implements LoggingSupport, OptionsSupport, BaseTypeSup
                 new CompositeStepProcessor(processingEnv, options, dataTableCollector, enumImportCollector, baseType,
                         preComputedStepTypes)
                         .processCompositeStep(compositeGroup, backgroundMethodBuilder, backgroundStepsMethodSpecs,
-                                resolvedStepKeywords, classBuilder, allMethodSpecs, baseClassMethodNames,
+                                resolvedStepKeywords, classBuilder, baseClassMethodNames,
                                 null, null, null, null);
                 continue;
             }
@@ -117,12 +116,12 @@ class BackgroundProcessor implements LoggingSupport, OptionsSupport, BaseTypeSup
 
             // A composite step method of the same name doesn't count: a use of the step without sub-steps gets a
             // regular step method as an overload of it
-            String stepMethodName = stepMethodSpec.name;
-            MethodSpec existingMethodSpec =
-                    allMethodSpecs.stream().filter(methodSpec -> methodSpec.name.equals(stepMethodName)
-                                    && !CompositeStepProcessor.isCompositeStepMethod(methodSpec))
-                            .findFirst()
-                            .orElse(null);
+            String stepMethodName = stepMethodSpec.name();
+            MethodSpec existingMethodSpec = JavaPoetUtils.methodsOf(classBuilder).stream()
+                    .filter(methodSpec -> methodSpec.name().equals(stepMethodName)
+                            && !CompositeStepProcessor.isCompositeStepMethod(methodSpec))
+                    .findFirst()
+                    .orElse(null);
 
             if (existingMethodSpec == null) {
                 // Check if base class has a compatible method (not just by name, but by signature)
@@ -139,11 +138,11 @@ class BackgroundProcessor implements LoggingSupport, OptionsSupport, BaseTypeSup
         // and add them to the @BeforeEach method's parameter list. JavaPoet preserves
         // any @TempDir annotation carried by the ParameterSpec.
         Set<String> existingParamNames = new HashSet<>();
-        for (ParameterSpec p : backgroundMethodBuilder.parameters) {
-            existingParamNames.add(p.name);
+        for (ParameterSpec p : JavaPoetUtils.parametersOf(backgroundMethodBuilder)) {
+            existingParamNames.add(p.name());
         }
         for (ParameterSpec extra : allResolvedExtras) {
-            if (existingParamNames.add(extra.name)) {
+            if (existingParamNames.add(extra.name())) {
                 backgroundMethodBuilder.addParameter(extra);
             }
         }

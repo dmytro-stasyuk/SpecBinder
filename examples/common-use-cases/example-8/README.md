@@ -17,7 +17,7 @@ Demonstrates how the values of a `Examples` table reach **every** kind of step p
   IDE reports *"JSON standard does not allow such tokens"*. The trade-off: `"<qty>"` substitutes to the
   JSON string `"1"`, whereas a bare `<qty>` would have produced the number `1`
 - Two table steps need **distinct trailing words**, because the generated parameter type is named
-  after them — two steps both ending `should be:` would share one merged `BeParam` class
+  after them — two steps both ending `should be:` would share one merged `BeParam` record
 
 ## Gherkin → JUnit mapping
 

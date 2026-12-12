@@ -620,6 +620,7 @@ public class SpecBinderReporter implements
         }
 
         finalizeOutlineNodes(featureReport);
+        sortInSpecOrder(featureReport);
         stampStepTexts(featureReport, context.getRequiredTestClass());
 
         // Fire the closing boundaries before the disk-write early return so they always pair with
@@ -657,6 +658,42 @@ public class SpecBinderReporter implements
     }
 
     // ---- helpers ----
+
+    /** The position a generated class or method name ends with: {@code Rule_2}, {@code rule_1_scenario_3}. */
+    private static final Pattern SPEC_POSITION = Pattern.compile("_(\\d+)$");
+
+    /**
+     * Puts the report's specs, Rules and scenarios in the order the spec file has them. They are added as they start,
+     * which in a parallel run is whatever order the threads take them in. The spec's order is the position their
+     * generated names end with; an entry without one (the class of a file holding one spec) keeps its place, as the
+     * sort is stable.
+     */
+    private static void sortInSpecOrder(FeatureReport report) {
+        Comparator<String> bySpecPosition = Comparator.comparingInt(SpecBinderReporter::specPosition);
+        sortById(report.getSpecs(), SpecReport::getId, bySpecPosition);
+        for (SpecReport spec : nullToEmpty(report.getSpecs())) {
+            sortById(spec.getScenarios(), ScenarioNode::getId, bySpecPosition);
+            sortById(spec.getRules(), RuleReport::getId, bySpecPosition);
+            for (RuleReport rule : nullToEmpty(spec.getRules())) {
+                sortById(rule.getScenarios(), ScenarioNode::getId, bySpecPosition);
+            }
+        }
+    }
+
+    private static <T> void sortById(List<T> entries, Function<T, String> id, Comparator<String> order) {
+        if (entries != null) {
+            entries.sort(Comparator.comparing(entry -> id.apply(entry) == null ? "" : id.apply(entry), order));
+        }
+    }
+
+    private static int specPosition(String id) {
+        Matcher matcher = SPEC_POSITION.matcher(id);
+        return matcher.find() ? Integer.parseInt(matcher.group(1)) : Integer.MAX_VALUE;
+    }
+
+    private static <T> List<T> nullToEmpty(List<T> list) {
+        return list == null ? List.of() : list;
+    }
 
     private static List<StepCallSiteScanner.Call> collectBackgroundCalls(ExtensionContext leafContext) {
         // Walk parents from the leaf context up to (and including) the feature root,
@@ -774,10 +811,12 @@ public class SpecBinderReporter implements
         if (spec != null) {
             return spec;
         }
-        if (featureReport.getSpecs().isEmpty()) {
-            SpecReport made = new SpecReport();
-            made.setId(featureReport.getTestClass());
-            featureReport.getSpecs().add(made);
+        synchronized (featureReport) {
+            if (featureReport.getSpecs().isEmpty()) {
+                SpecReport made = new SpecReport();
+                made.setId(featureReport.getTestClass());
+                featureReport.getSpecs().add(made);
+            }
         }
         return featureReport.getSpecs().get(0);
     }
@@ -1487,6 +1526,10 @@ public class SpecBinderReporter implements
      * {@code @CsvSource(useHeadersInDisplayName = true)} — format
      * {@code "Example: [header = value, header = value, ...]"}. Only the
      * bracketed segment is used, so the leading label is irrelevant.
+     * <p>
+     * JUnit passes an empty cell as {@code null} and shows it as {@code null}, so a value of {@code null} is recorded
+     * as the empty cell the spec shows: that is what lets the row be matched to its line in the spec. A cell holding
+     * the text {@code null} is recorded as empty too, as the display name doesn't tell the two apart.
      */
     static Map<String, String> parseExamplesRow(String displayName) {
         if (displayName == null) {
@@ -1504,7 +1547,8 @@ public class SpecBinderReporter implements
             if (eq < 0) {
                 return null;
             }
-            row.put(pair.substring(0, eq), pair.substring(eq + 3));
+            String value = pair.substring(eq + 3);
+            row.put(pair.substring(0, eq), "null".equals(value) ? "" : value);
         }
         return row.isEmpty() ? null : row;
     }

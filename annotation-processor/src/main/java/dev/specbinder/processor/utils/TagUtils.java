@@ -1,6 +1,6 @@
 package dev.specbinder.processor.utils;
 
-import com.squareup.javapoet.AnnotationSpec;
+import com.palantir.javapoet.AnnotationSpec;
 import io.cucumber.messages.types.Tag;
 import org.junit.jupiter.api.Tags;
 

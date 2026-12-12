@@ -1,6 +1,6 @@
 package dev.specbinder.processor.gherkin;
 
-import com.squareup.javapoet.*;
+import com.palantir.javapoet.*;
 import dev.specbinder.annotations.output.ScenarioHash;
 import dev.specbinder.processor.config.GeneratorOptions;
 import dev.specbinder.processor.exception.ProcessingException;
@@ -78,8 +78,6 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
     MethodSpec.Builder processScenario(String methodNamePrefix, int scenarioNumber, Scenario scenario, TypeSpec.Builder classBuilder,
                                        Map<String, List<Class<?>>> preComputedStepTypes) {
 
-        List<MethodSpec> allMethodSpecs = classBuilder.methodSpecs;
-
         List<Step> scenarioSteps = scenario.getSteps();
         List<MethodSpec> scenarioStepsMethodSpecs = new ArrayList<>(scenarioSteps.size());
         List<ResolvedStepKeyword> resolvedStepKeywords = new ArrayList<>(scenarioSteps.size());
@@ -154,11 +152,11 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
                         if (enumImportCollector != null) {
                             enumImportCollector.registerEnumType(enumQualifiedName);
                         }
-                        parameterType = com.squareup.javapoet.ClassName.bestGuess(enumSimpleName);
+                        parameterType = com.palantir.javapoet.ClassName.bestGuess(enumSimpleName);
                     } else {
                         // For internal enums: use simple name without package qualification
                         // JavaPoet will not add an import for this
-                        parameterType = com.squareup.javapoet.ClassName.bestGuess(enumSimpleName);
+                        parameterType = com.palantir.javapoet.ClassName.bestGuess(enumSimpleName);
                     }
                 }
 
@@ -262,7 +260,7 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
                         compositeProcessor.processCompositeStep(
                                 compositeGroup, scenarioMethodBuilder, scenarioStepsMethodSpecs,
                                 resolvedStepKeywords,
-                                classBuilder, allMethodSpecs, baseClassMethodNames,
+                                classBuilder, baseClassMethodNames,
                                 scenarioParameterNames, testMethodParameterNames, scenarioParameterTypes, enumParameterTypes
                         );
                     } else if (item instanceof Step regularStep) {
@@ -278,12 +276,12 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
 
                         // A composite step method of the same name doesn't count: a use of the step without
                         // sub-steps gets a regular step method as an overload of it
-                        String stepMethodName = stepMethodSpec.name;
-                        MethodSpec existingMethodSpec =
-                                allMethodSpecs.stream().filter(methodSpec -> methodSpec.name.equals(stepMethodName)
-                                                && !CompositeStepProcessor.isCompositeStepMethod(methodSpec))
-                                        .findFirst()
-                                        .orElse(null);
+                        String stepMethodName = stepMethodSpec.name();
+                        MethodSpec existingMethodSpec = JavaPoetUtils.methodsOf(classBuilder).stream()
+                                .filter(methodSpec -> methodSpec.name().equals(stepMethodName)
+                                        && !CompositeStepProcessor.isCompositeStepMethod(methodSpec))
+                                .findFirst()
+                                .orElse(null);
 
                         if (existingMethodSpec == null) {
                             // Check if base class has a compatible method (not just by name, but by signature)
@@ -311,11 +309,11 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
                     scenarioStepsMethodSpecs.add(stepMethodSpec);
                     allResolvedExtras.addAll(stepProcessor.getResolvedExtras());
 
-                    String stepMethodName = stepMethodSpec.name;
-                    MethodSpec existingMethodSpec =
-                            allMethodSpecs.stream().filter(methodSpec -> methodSpec.name.equals(stepMethodName))
-                                    .findFirst()
-                                    .orElse(null);
+                    String stepMethodName = stepMethodSpec.name();
+                    MethodSpec existingMethodSpec = JavaPoetUtils.methodsOf(classBuilder).stream()
+                            .filter(methodSpec -> methodSpec.name().equals(stepMethodName))
+                            .findFirst()
+                            .orElse(null);
 
                     if (existingMethodSpec == null) {
                         // Check if base class has a compatible method (not just by name, but by signature)
@@ -337,11 +335,11 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
         // and add them to the scenario method's parameter list. JavaPoet preserves
         // any @TempDir annotation carried by the ParameterSpec.
         Set<String> existingParamNames = new HashSet<>();
-        for (ParameterSpec p : scenarioMethodBuilder.parameters) {
-            existingParamNames.add(p.name);
+        for (ParameterSpec p : JavaPoetUtils.parametersOf(scenarioMethodBuilder)) {
+            existingParamNames.add(p.name());
         }
         for (ParameterSpec extra : allResolvedExtras) {
-            if (existingParamNames.add(extra.name)) {
+            if (existingParamNames.add(extra.name())) {
                 scenarioMethodBuilder.addParameter(extra);
             }
         }
@@ -621,7 +619,7 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
         for (Step step : steps) {
             List<Class<?>> type = preComputedStepTypes.get(CompositeStepTypeResolver.examplesColumnTypeKey(step, column));
             if (type != null) {
-                return type.getFirst();
+                return type.get(0);
             }
         }
         return null;

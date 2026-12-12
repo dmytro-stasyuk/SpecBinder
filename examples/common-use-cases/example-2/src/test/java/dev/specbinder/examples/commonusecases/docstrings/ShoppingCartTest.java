@@ -90,7 +90,7 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
                     Items: %d
                     Total: €%s
 
-                    Your order will be shipped within 2 business days.
+                    Your order will be shipped within 2 business days.\
                     """.formatted(number, itemCount, formattedTotal());
         }
 
@@ -101,7 +101,7 @@ public class ShoppingCartTest extends ShoppingCartScenarios {
                     <table border="1" cellpadding="6" cellspacing="0">
                       <tr><th>Items</th><td>%d</td></tr>
                       <tr><th>Total</th><td style="background:#0d9488;color:#ffffff">€%s</td></tr>
-                    </table>
+                    </table>\
                     """.formatted(number, itemCount, formattedTotal());
         }
 

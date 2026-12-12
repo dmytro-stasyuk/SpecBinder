@@ -10,16 +10,24 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 - A scenario that fails or is aborted outside any of its steps, such as the placeholder test of a spec without scenarios, now records why as an `error` on its own entry in the execution report, so the report says why it didn't pass.
 - Execution reports can now be turned on with `@Gherkin2JUnitOptions(enableExecutionReports = true)`, which registers the execution reporter on every generated test class, so no `@ExtendWith` needs writing by hand. The `execution-reporter` artifact is still added as a test dependency of its own, and the SpecBinder IntelliJ plugin shows a spec's report only when this option registered the reporter.
+- An English spec can now open with `User Story:` or `Narrative:` instead of `Feature:`, with nothing to configure, and the generated class's display name keeps the word, e.g. `User Story: Checkout`. Both work wherever English keywords do, also in a file of several specs, and a `replace = true` Feature entry in `keywordSynonyms` turns them off. A line starting with either word now starts a new spec, as one starting with `Ability:` already does.
 
 ### Changed
 
 - **⚠️ BREAKING:** The execution report now lists the specs of its spec file under `specs`, each with its own `id`, `displayName`, `description`, `scenarios` and `rules`, so a file holding several specs reports each one on its own. A file holding one spec has a single entry, with the test class as its `id`, while the run's details stay at the top. The report schema version is now 10, so anything reading reports needs updating.
 - **⚠️ BREAKING:** An `ExecutionBoundaryListener` is now told `specTestStarted`/`specTestFinished` around a test class's run of a spec file, carrying the test class and the file, and `specStarted`/`specFinished` around each spec in it, a file holding one spec included; `featureStarted` and `featureFinished` are gone. `ruleStarted` is now heard only for Gherkin Rules, no longer for the class a spec runs in.
 - **⚠️ BREAKING:** A Scenario or Rule tagged with a tag named in `skipGenerationForTags` now generates no code at all, as a tagged spec already did, instead of a test that aborts. The scenarios, Rules and specs after it are numbered as if it weren't in the file, so their generated names shift when you tag or untag one, and a Rule or spec whose every scenario is tagged gets its empty placeholder test.
+- The type a data table's rows are mapped to is now a Java record, with the same constructor and accessors, so step methods reading the rows keep working. Rows now compare equal when their values are, so a list of expected rows can be checked with a single `assertEquals`, and a failure message shows a row's values instead of an object id. A column named `toString` or `clone` no longer compiles, as Java doesn't allow those names in a record.
+- **⚠️ BREAKING:** A doc string now reaches its step exactly as written between the triple quotes, with no line break added at its end, and with any trailing spaces on its last line kept. A step that compares a doc string with text ending in a line break must drop that line break; one that trimmed it keeps working.
+- SpecBinder now needs Java 17 or later instead of 21, so projects that build on Java 17, such as Spring Boot 3 projects, can use it. The test classes it generates compile for Java 17 too.
 
 ### Fixed
 
 - In a spec file holding several specs, the execution report now carries every step's Gherkin text, re-running part of the file keeps the other specs' results instead of writing an empty report, and a step used only inside a spec's Rule reports its real outcome instead of showing as skipped.
+- A data table whose row type you wrote yourself with a `BigDecimal` or `BigInteger` field no longer makes the generated test class fail to compile with `cannot find symbol: class BigDecimal`, so a decimal column can be tightened to `BigDecimal` like any other.
+- When tests run in parallel, the execution report no longer loses Rules, scenarios or Outline rows, and its pass and fail counts add up. Before, two Rules of a spec starting at the same moment could leave one of them, with every scenario under it, out of the report, so the IntelliJ plugin showed them as not run.
+- The execution report now records an empty cell of a Scenario Outline's Examples row as empty, as the spec shows it, instead of as the text `null`, so the IntelliJ plugin can match that row to its line in the spec and show its result. The step still receives `null` for the empty cell, as before.
+- When tests run in parallel, the execution report now lists specs, Rules and scenarios in the order the spec file has them, rather than the order they happened to start in, so the report reads the same from run to run.
 
 ### Removed
 

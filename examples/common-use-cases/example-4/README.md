@@ -1,14 +1,14 @@
 # Example 4: Type Refinement with Enums
 
-Demonstrates how to refine generated `String` types to enum types — both data table Param fields and quoted step parameters — catching invalid values at **compile time** instead of runtime.
+Demonstrates how to refine generated `String` types to enum types — both data table Param components and quoted step parameters — catching invalid values at **compile time** instead of runtime.
 
 ## What this demonstrates
 
-- Move the generated `ProductsParam` class **and the abstract step methods that deal with categories** into the marker
+- Move the generated `ProductsParam` record **and the abstract step methods that deal with categories** into the marker
   class
-- Change the `category` field from `String` to a `Category` enum
+- Change the `category` component from `String` to a `Category` enum
 - Change the quoted category parameter of `iFilterByCategory$p1` from `String` to the same `Category` enum
-- The generator detects the existing class and step declarations and uses them instead of generating its own
+- The generator detects the existing record and step declarations and uses them instead of generating its own
 - Invalid enum values in the feature file cause **compiler errors**
 - Compile-time safety for data table and step parameter values — a key SpecBinder differentiator
 - The marker holds the refined types and the step declarations that use them; every step implementation lives in the
@@ -27,19 +27,14 @@ public abstract void myCartContainsTheFollowingProducts(List<ProductsParam> prod
 
 public abstract void iFilterByCategory$p1(String p1);  // ← String by default
 
-public static class ProductsParam {
-    private final String name;
-    private final Integer qty;
-    private final Double unitPrice;
-    private final String category;  // ← String by default
-    // ...
+public record ProductsParam(String name, Integer qty, Double unitPrice, String category) {  // ← String by default
 }
 ```
 
 ### Step 2: Refine in marker class
 
 Move `ProductsParam` and the step declarations that deal with categories into your marker class, then change both the
-`category` field and the filter step's parameter to an enum. Keeping them together makes it clear that the refined type
+`category` component and the filter step's parameter to an enum. Keeping them together makes it clear that the refined type
 and the steps using it are now yours rather than generated:
 
 ```java
@@ -48,10 +43,7 @@ public abstract class ShoppingCartFeature {
 
     public enum Category { electronics, grocery, sports }
 
-    public static class ProductsParam {
-        // ...
-        private final Category category;  // ← now an enum
-        // ...
+    public record ProductsParam(String name, Integer qty, Double unitPrice, Category category) {  // ← now an enum
     }
 
     public abstract void myCartContainsTheFollowingProducts(List<ProductsParam> products);
@@ -98,7 +90,7 @@ The generated code refers to `fitness`, which `Category` has no constant for —
 | File | Purpose |
 |------|---------|
 | `src/test/java/.../ShoppingCart.specb` | Feature with categorized products in data tables |
-| `src/test/java/.../ShoppingCartFeature.java` | Marker class with bare `@Gherkin2JUnit`, the `Category` enum, the refined `ProductsParam` class and the step declarations that use `Category` |
+| `src/test/java/.../ShoppingCartFeature.java` | Marker class with bare `@Gherkin2JUnit`, the `Category` enum, the refined `ProductsParam` record and the step declarations that use `Category` |
 | `src/test/java/.../ShoppingCartTest.java` | Concrete subclass implementing the step methods with assertions |
 
 ## Class hierarchy

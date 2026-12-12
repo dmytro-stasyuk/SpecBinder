@@ -41,7 +41,7 @@ public final class VerticalTables {
      * @return true if the table was written vertically and so was turned to the normal layout
      */
     public static boolean isWrittenVertically(DataTable table) {
-        return !table.getRows().isEmpty() && !table.getRows().getFirst().getLocation().equals(table.getLocation());
+        return !table.getRows().isEmpty() && !table.getRows().get(0).getLocation().equals(table.getLocation());
     }
 
     /**
@@ -53,7 +53,7 @@ public final class VerticalTables {
      */
     public static DataTable asWritten(DataTable table) {
         List<TableRow> writtenRows = transpose(table.getRows());
-        TableRow firstRow = writtenRows.getFirst();
+        TableRow firstRow = writtenRows.get(0);
         writtenRows.set(0, new TableRow(table.getLocation(), firstRow.getCells(), firstRow.getId()));
         return new DataTable(table.getLocation(), writtenRows);
     }
@@ -124,14 +124,14 @@ public final class VerticalTables {
      * The columns of the rows as rows, each placed at its first cell.
      */
     private static List<TableRow> transpose(List<TableRow> rows) {
-        int columnCount = rows.getFirst().getCells().size();
+        int columnCount = rows.get(0).getCells().size();
         List<TableRow> columns = new ArrayList<>(columnCount);
         for (int column = 0; column < columnCount; column++) {
             List<TableCell> cells = new ArrayList<>(rows.size());
             for (TableRow row : rows) {
                 cells.add(row.getCells().get(column));
             }
-            columns.add(new TableRow(cells.getFirst().getLocation(), cells, UUID.randomUUID().toString()));
+            columns.add(new TableRow(cells.get(0).getLocation(), cells, UUID.randomUUID().toString()));
         }
         return columns;
     }

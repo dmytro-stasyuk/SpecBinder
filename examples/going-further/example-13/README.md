@@ -125,7 +125,7 @@ LibrarySpecs.java              (marker, @Gherkin2JUnit + emptySpecBehavior = ABO
 
 ## Run it
 
-With Java 21 or newer, from the repository root:
+With Java 17 or newer, from the repository root:
 
 ```bash
 ./mvnw -pl examples/going-further/example-13 -am test

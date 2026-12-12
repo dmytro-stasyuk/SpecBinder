@@ -797,7 +797,7 @@ public class CompositeStepTypeResolver {
             return;
         }
         List<TableRow> rows = parentStep.getDataTable().get().getRows();
-        List<String> columns = rows.getFirst().getCells().stream().map(cell -> cell.getValue().trim()).toList();
+        List<String> columns = rows.get(0).getCells().stream().map(cell -> cell.getValue().trim()).toList();
         columnsByMethod.putIfAbsent(parentMethodName, columns);
         Map<String, List<String>> columnCells = columnCellsByMethod.computeIfAbsent(parentMethodName, name -> new HashMap<>());
         for (TableRow row : rows.subList(1, rows.size())) {

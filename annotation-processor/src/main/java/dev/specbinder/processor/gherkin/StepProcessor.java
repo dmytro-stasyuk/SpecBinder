@@ -1,6 +1,6 @@
 package dev.specbinder.processor.gherkin;
 
-import com.squareup.javapoet.*;
+import com.palantir.javapoet.*;
 import dev.specbinder.processor.config.GeneratorOptions;
 import dev.specbinder.processor.exception.ProcessingException;
 import dev.specbinder.processor.gherkin.utils.DataTableCollector;
@@ -665,7 +665,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
 
         List<ElementMethodUtils.MethodSignature> signatures = baseClassMethodSignatures.get(stepMethodName);
         if (!signatures.isEmpty()) {
-            return signatures.getFirst();
+            return signatures.get(0);
         }
 
         return null;
@@ -712,7 +712,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         String dataTableAsString = TableUtils.convertDataTableToString(shownTable, maxColumnLength);
         List<String> lines = new ArrayList<>(List.of(dataTableAsString.split("\n")));
         if (writtenVertically) {
-            lines.set(0, VerticalTables.FIRST_ROW_OPENER + lines.getFirst().substring(1));
+            lines.set(0, VerticalTables.FIRST_ROW_OPENER + lines.get(0).substring(1));
         }
         return lines;
     }
@@ -914,7 +914,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             if (parameterValuesSB.length() > 0) {
                 parameterValuesSB.append(argumentSeparator);
             }
-            parameterValuesSB.append(extra.name);
+            parameterValuesSB.append(extra.name());
         }
 
         String parameterValuesPart = parameterValuesSB.toString();
@@ -984,8 +984,17 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             String docString = rawContent.replaceAll("\"\"\"", "\\\\\"\"\"");
             docString = docString.replace("$", "$$");
             parameterValuesSB.append("\"\"\"\n");
-            parameterValuesSB.append(docString);
-            parameterValuesSB.append("\n\"\"\"");
+            if (!docString.isEmpty()) {
+                parameterValuesSB.append(docString);
+                // The DocString reaches the step exactly as written, without a line break at the end: a \ ending
+                // the text block's last line leaves its line break out. A last line already ending with an unpaired
+                // backslash continues the line itself, as the content is passed through as Java escapes.
+                if (!endsWithUnpairedBackslash(docString)) {
+                    parameterValuesSB.append("\\");
+                }
+                parameterValuesSB.append("\n");
+            }
+            parameterValuesSB.append("\"\"\"");
         }
 
         /*
@@ -1356,7 +1365,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         }
         List<Class<?>> ownType = preComputedStepTypes.get(CompositeStepTypeResolver.examplesColumnOwnTypeKey(step,
                 placeholder.substring(1, placeholder.length() - 1)));
-        return ownType != null ? numberParseCall(parameterType, ownType.getFirst()) : null;
+        return ownType != null ? numberParseCall(parameterType, ownType.get(0)) : null;
     }
 
     /**
@@ -1650,6 +1659,8 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                 String enumQualifiedName = ParameterConversionUtils.getEnumQualifiedName(targetType);
                 enumImportCollector.registerEnumConstant(enumQualifiedName, literal);
             }
+            // The literal is written as new BigDecimal(...) or new BigInteger(...), which needs its import
+            registerBigNumberImportIfNeeded(targetType);
             return literal;
         }
 
@@ -1661,6 +1672,33 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
 
         // Return original if no conversion was applied
         return value;
+    }
+
+    /**
+     * Whether the text ends with an odd number of backslashes, so that in a Java text block its last backslash escapes
+     * the line break after it.
+     */
+    private static boolean endsWithUnpairedBackslash(String text) {
+        int count = 0;
+        for (int i = text.length() - 1; i >= 0 && text.charAt(i) == '\\'; i--) {
+            count++;
+        }
+        return count % 2 == 1;
+    }
+
+    /**
+     * Registers the import for {@code BigDecimal} or {@code BigInteger} when the target type is one of them:
+     * {@link ParameterConversionUtils#toLiteral} writes their values as {@code new BigDecimal("...")} or
+     * {@code new BigInteger("...")}, by simple name.
+     */
+    private void registerBigNumberImportIfNeeded(TypeMirror targetType) {
+        if (enumImportCollector == null) {
+            return;
+        }
+        String typeName = targetType.toString();
+        if ("java.math.BigDecimal".equals(typeName) || "java.math.BigInteger".equals(typeName)) {
+            enumImportCollector.registerAdditionalImport(typeName);
+        }
     }
 
     private String inferredColumnTypeNameForClass(Class<?> inferredType) {

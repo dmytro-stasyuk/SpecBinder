@@ -68,7 +68,7 @@ The marker declares the shared step signatures. Each concrete test extends the g
 
 ## Run it
 
-With Java 21 or newer and the local SpecBinder snapshot installed:
+With Java 17 or newer and the local SpecBinder snapshot installed:
 
 ```bash
 cd examples/going-further/example-9

@@ -10,7 +10,7 @@ public class Summary {
     public Summary() {
     }
 
-    public void increment(Status status) {
+    public synchronized void increment(Status status) {
         switch (status) {
             case PASSED -> passed++;
             case FAILED -> failed++;

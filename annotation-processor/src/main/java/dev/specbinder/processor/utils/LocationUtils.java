@@ -1,6 +1,6 @@
 package dev.specbinder.processor.utils;
 
-import com.squareup.javapoet.AnnotationSpec;
+import com.palantir.javapoet.AnnotationSpec;
 import dev.specbinder.annotations.output.SourceLine;
 import io.cucumber.messages.types.Location;
 

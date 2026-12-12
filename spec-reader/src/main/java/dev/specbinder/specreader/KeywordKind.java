@@ -4,37 +4,49 @@ import io.cucumber.gherkin.GherkinDialect;
 
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * The kinds of Gherkin keyword, each with the English keyword a spec is rewritten to before it is parsed, and the
  * name it is called by in messages. The {@code *} step keyword is not among them, since it reads the same in every
  * language.
+ * <p>
+ * English has a few words SpecBinder adds to those Gherkin gives it, such as {@code User Story} for Feature; they are
+ * English words like any other, so a spec can use them wherever it can use English keywords.
  */
 enum KeywordKind {
 
-    FEATURE("Feature", "Feature", true, GherkinDialect::getFeatureKeywords),
-    RULE("Rule", "Rule", true, GherkinDialect::getRuleKeywords),
-    BACKGROUND("Background", "Background", true, GherkinDialect::getBackgroundKeywords),
-    SCENARIO("Scenario", "Scenario", true, GherkinDialect::getScenarioKeywords),
-    SCENARIO_OUTLINE("Scenario Outline", "Scenario Outline", true, GherkinDialect::getScenarioOutlineKeywords),
-    EXAMPLES("Examples", "Examples", true, GherkinDialect::getExamplesKeywords),
-    GIVEN("Given ", "Given", false, GherkinDialect::getGivenKeywords),
-    WHEN("When ", "When", false, GherkinDialect::getWhenKeywords),
-    THEN("Then ", "Then", false, GherkinDialect::getThenKeywords),
-    AND("And ", "And", false, GherkinDialect::getAndKeywords),
-    BUT("But ", "But", false, GherkinDialect::getButKeywords);
+    FEATURE("Feature", "Feature", true, GherkinDialect::getFeatureKeywords, List.of("User Story", "Narrative")),
+    RULE("Rule", "Rule", true, GherkinDialect::getRuleKeywords, List.of()),
+    BACKGROUND("Background", "Background", true, GherkinDialect::getBackgroundKeywords, List.of()),
+    SCENARIO("Scenario", "Scenario", true, GherkinDialect::getScenarioKeywords, List.of()),
+    SCENARIO_OUTLINE("Scenario Outline", "Scenario Outline", true, GherkinDialect::getScenarioOutlineKeywords,
+            List.of()),
+    EXAMPLES("Examples", "Examples", true, GherkinDialect::getExamplesKeywords, List.of()),
+    GIVEN("Given ", "Given", false, GherkinDialect::getGivenKeywords, List.of()),
+    WHEN("When ", "When", false, GherkinDialect::getWhenKeywords, List.of()),
+    THEN("Then ", "Then", false, GherkinDialect::getThenKeywords, List.of()),
+    AND("And ", "And", false, GherkinDialect::getAndKeywords, List.of()),
+    BUT("But ", "But", false, GherkinDialect::getButKeywords, List.of());
+
+    /**
+     * The code of the language SpecBinder adds words of its own to.
+     */
+    private static final String ENGLISH = "en";
 
     private final String englishKeyword;
     private final String displayName;
     private final boolean titleKeyword;
     private final Function<GherkinDialect, List<String>> keywords;
+    private final List<String> specBinderEnglishWords;
 
     KeywordKind(String englishKeyword, String displayName, boolean titleKeyword,
-                Function<GherkinDialect, List<String>> keywords) {
+                Function<GherkinDialect, List<String>> keywords, List<String> specBinderEnglishWords) {
         this.englishKeyword = englishKeyword;
         this.displayName = displayName;
         this.titleKeyword = titleKeyword;
         this.keywords = keywords;
+        this.specBinderEnglishWords = specBinderEnglishWords;
     }
 
     /**
@@ -60,12 +72,24 @@ enum KeywordKind {
     }
 
     /**
-     * The keywords of this kind in the given language, as the parser matches them, without {@code *}.
+     * The keywords of this kind in the given language, without {@code *}: those Gherkin gives it, as the parser
+     * matches them, followed, in English, by the words SpecBinder adds, written the same way.
      */
     List<String> keywordsOf(GherkinDialect dialect) {
-        return keywords.apply(dialect).stream()
-                .filter(keyword -> !keyword.strip().equals("*"))
-                .toList();
+        Stream<String> gherkinWords = keywords.apply(dialect).stream()
+                .filter(keyword -> !keyword.strip().equals("*"));
+        if (!dialect.getLanguage().equals(ENGLISH)) {
+            return gherkinWords.toList();
+        }
+        return Stream.concat(gherkinWords, specBinderEnglishWords.stream().map(this::asKeyword)).toList();
+    }
+
+    /**
+     * The words SpecBinder adds to English for this kind, which the parser doesn't know, e.g. {@code User Story} for
+     * Feature, written as {@link #asKeyword(String)} writes them.
+     */
+    List<String> specBinderEnglishWords() {
+        return specBinderEnglishWords.stream().map(this::asKeyword).toList();
     }
 
     /**

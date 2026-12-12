@@ -1,8 +1,8 @@
 package dev.specbinder.processor.utils;
 
-import com.squareup.javapoet.AnnotationSpec;
-import com.squareup.javapoet.ParameterSpec;
-import com.squareup.javapoet.TypeName;
+import com.palantir.javapoet.AnnotationSpec;
+import com.palantir.javapoet.ParameterSpec;
+import com.palantir.javapoet.TypeName;
 
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.Element;

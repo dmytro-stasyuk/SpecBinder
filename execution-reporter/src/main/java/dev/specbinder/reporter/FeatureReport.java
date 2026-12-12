@@ -3,8 +3,8 @@ package dev.specbinder.reporter;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The report of one test class's run of a spec file: when it ran, for how long, the summary of every result, and
@@ -31,7 +31,7 @@ public class FeatureReport {
 
     public FeatureReport() {
         this.summary = new Summary();
-        this.specs = new ArrayList<>();
+        this.specs = new CopyOnWriteArrayList<>();
     }
 
     public int getSchemaVersion() {
@@ -87,6 +87,6 @@ public class FeatureReport {
     }
 
     public void setSpecs(List<SpecReport> specs) {
-        this.specs = specs;
+        this.specs = specs == null ? null : new CopyOnWriteArrayList<>(specs);
     }
 }

@@ -1,8 +1,8 @@
 package dev.specbinder.processor.utils;
 
-import com.squareup.javapoet.AnnotationSpec;
-import com.squareup.javapoet.MethodSpec;
-import com.squareup.javapoet.TypeSpec;
+import com.palantir.javapoet.AnnotationSpec;
+import com.palantir.javapoet.MethodSpec;
+import com.palantir.javapoet.TypeSpec;
 import dev.specbinder.annotations.output.Description;
 import dev.specbinder.processor.config.GeneratorOptions;
 import org.apache.commons.lang3.StringUtils;

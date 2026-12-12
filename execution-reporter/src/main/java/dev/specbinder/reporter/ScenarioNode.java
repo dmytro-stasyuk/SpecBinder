@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Union type for the children of a feature or rule. Discriminated by {@link #type}.
@@ -79,7 +80,7 @@ public class ScenarioNode {
         ScenarioNode node = new ScenarioNode();
         node.type = Kind.SCENARIO_OUTLINE;
         node.tags = new ArrayList<>();
-        node.examples = new ArrayList<>();
+        node.examples = new CopyOnWriteArrayList<>();
         return node;
     }
 
@@ -192,6 +193,6 @@ public class ScenarioNode {
     }
 
     public void setExamples(List<ExampleReport> examples) {
-        this.examples = examples;
+        this.examples = examples == null ? null : new CopyOnWriteArrayList<>(examples);
     }
 }

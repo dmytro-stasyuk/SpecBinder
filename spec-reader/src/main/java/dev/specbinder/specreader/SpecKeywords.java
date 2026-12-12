@@ -227,10 +227,32 @@ public final class SpecKeywords {
     }
 
     /**
-     * Whether the parser can read the spec as written: it uses no synonyms, and it has a header or is in English only.
+     * Whether the parser can read the spec as written: it uses no synonyms, it has a header or is in English only,
+     * and no line of it starts with one of the words SpecBinder adds to English, such as {@code User Story}, which the
+     * parser doesn't know.
+     *
+     * @param content the content of the spec
      */
-    boolean isReadAsWritten() {
-        return synonyms.isEmpty() && (headerLanguage != null || isEnglishOnly());
+    boolean isReadAsWritten(String content) {
+        return synonyms.isEmpty() && (headerLanguage != null || isEnglishOnly())
+                && !startsAnyLineWithSpecBinderWord(content);
+    }
+
+    private boolean startsAnyLineWithSpecBinderWord(String content) {
+        List<String> lineStarts = new ArrayList<>();
+        for (KeywordKind kind : KeywordKind.values()) {
+            for (String word : kind.specBinderEnglishWords()) {
+                if (keywords.get(kind).contains(word)) {
+                    lineStarts.add(kind.isTitleKeyword() ? word + ":" : word);
+                }
+            }
+        }
+        if (lineStarts.isEmpty()) {
+            return false;
+        }
+        return content.lines()
+                .map(String::stripLeading)
+                .anyMatch(line -> lineStarts.stream().anyMatch(line::startsWith));
     }
 
     KeywordTranslator translator() {

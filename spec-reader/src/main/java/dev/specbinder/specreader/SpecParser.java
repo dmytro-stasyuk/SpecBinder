@@ -12,9 +12,10 @@ import java.util.Optional;
 
 /**
  * Parses a spec with the keywords of the languages it is read with. A spec in English only, or with a
- * {@code # language:} header, is parsed as written; a spec mixing the keywords of other languages is rewritten to
- * English keywords for the parser, and what the parser read is given back in the spec's own words. A data table
- * written vertically is given turned to the normal layout, see {@link VerticalTables}.
+ * {@code # language:} header, is parsed as written, unless it uses a word SpecBinder adds to English, such as
+ * {@code User Story}; a spec mixing the keywords of other languages, or using such a word or a team's synonyms, is
+ * rewritten to English keywords for the parser, and what the parser read is given back in the spec's own words. A data
+ * table written vertically is given turned to the normal layout, see {@link VerticalTables}.
  */
 public final class SpecParser {
 
@@ -43,7 +44,7 @@ public final class SpecParser {
      */
     public static ParsedSpec parse(String uri, String content, SpecKeywords keywords) {
 
-        Translation translation = keywords.isReadAsWritten()
+        Translation translation = keywords.isReadAsWritten(content)
                 ? Translation.unchanged(content)
                 : keywords.translator().translate(content);
         translation = VerticalTables.rewriteFirstRows(translation, keywords);

@@ -18,8 +18,8 @@ opened by a `Narrative:` heading — and every spec runs against the same in-mem
   keyword in `KasseMitSynonymen.specb`, so `Regel:` no longer starts a Rule there
 - Options inherited from a base marker — `KasseMitSynonymen` extends `Kasse`, keeps its German keywords and adds the
   synonyms on top
-- A synonym for an English keyword — `CheckoutNarrative` adds `Narrative` as a Feature keyword, so the spec opens with
-  a user story under a `Narrative:` heading
+- English words for Feature that SpecBinder accepts out of the box — `CheckoutNarrative.specb` opens with a user story
+  under a `Narrative:` heading (`User Story:` works the same way), and its marker needs no options
 
 ## The specs
 
@@ -28,13 +28,14 @@ opened by a `Narrative:` heading — and every spec runs against the same in-mem
 | [Kasse.specb](src/test/java/dev/specbinder/examples/goingfurther/localization/Kasse.specb) | `Kasse` sets German with `keywordLanguages`, so the spec can start with `Funktionalität:` |
 | [Caisse.specb](src/test/java/dev/specbinder/examples/goingfurther/localization/Caisse.specb) | The same marker discovers this spec, whose `# language: fr` header selects French |
 | [KasseMitSynonymen.specb](src/test/java/dev/specbinder/examples/goingfurther/localization/synonyms/KasseMitSynonymen.specb) | `KasseMitSynonymen` inherits German from `Kasse`, adds `Vorausgesetzt` as a Given keyword, and uses `Geschäftsregel` as the Rule keyword |
-| [CheckoutNarrative.specb](src/test/java/dev/specbinder/examples/goingfurther/localization/narrative/CheckoutNarrative.specb) | `CheckoutNarrative` adds `Narrative` as a Feature synonym and opens the spec with a three-line user story |
+| [CheckoutNarrative.specb](src/test/java/dev/specbinder/examples/goingfurther/localization/narrative/CheckoutNarrative.specb) | `CheckoutNarrative` keeps the default English keywords, which include `Narrative`, and opens the spec with a three-line user story |
 
 ## Structure
 
 A bare `@Gherkin2JUnit` reads every spec in its own package, but not in sub-packages. Each marker with its own options
 therefore gets a package of its own — left in the main package, `Kasse` would also read `KasseMitSynonymen.specb`
-and `CheckoutNarrative.specb`, without the synonyms those specs are written in.
+and `CheckoutNarrative.specb`, with German keywords instead of the synonyms and English keywords those specs are
+written in.
 
 ```
 src/test/java/.../localization/
@@ -49,7 +50,7 @@ src/test/java/.../localization/
   │   ├── KasseMitSynonymen.specb
   │   └── KasseMitSynonymenTest.java
   └── narrative/
-      ├── CheckoutNarrative.java     ← marker; English keywords plus the Narrative synonym
+      ├── CheckoutNarrative.java     ← marker; default English keywords, Narrative included
       ├── CheckoutNarrative.specb
       └── CheckoutNarrativeTest.java
 ```
@@ -66,7 +67,7 @@ Kasse.java                                (marker, @Gherkin2JUnit + keywordLangu
       └→ KasseMitSynonymenScenarios.java  (generated, abstract)
           └→ KasseMitSynonymenTest.java   (your concrete class, implements the steps)
 
-CheckoutNarrative.java                    (marker, @Gherkin2JUnit + keywordSynonyms; English keywords)
+CheckoutNarrative.java                    (marker, @Gherkin2JUnit; default English keywords)
   └→ CheckoutNarrativeScenarios.java      (generated, abstract)
       └→ CheckoutNarrativeTest.java       (your concrete class, implements the steps)
 ```
@@ -135,13 +136,13 @@ public abstract class KasseMitSynonymenScenarios extends KasseMitSynonymen {
 | `src/test/java/.../synonyms/KasseMitSynonymen.java` | Marker class extending `Kasse` and adding the German synonyms |
 | `src/test/java/.../synonyms/KasseMitSynonymen.specb` | German checkout spec using `Geschäftsregel` and `Vorausgesetzt` |
 | `src/test/java/.../synonyms/KasseMitSynonymenTest.java` | Concrete test implementing the steps of the synonym spec |
-| `src/test/java/.../narrative/CheckoutNarrative.java` | Marker class adding `Narrative` as a Feature keyword |
+| `src/test/java/.../narrative/CheckoutNarrative.java` | Marker class with the default English keywords, `Narrative` included |
 | `src/test/java/.../narrative/CheckoutNarrative.specb` | English checkout spec opened by a `Narrative:` user story |
 | `src/test/java/.../narrative/CheckoutNarrativeTest.java` | Concrete test implementing the English steps |
 
 ## Run it
 
-With Java 21 or newer and the local SpecBinder snapshot installed:
+With Java 17 or newer and the local SpecBinder snapshot installed:
 
 ```bash
 cd examples/going-further/example-10

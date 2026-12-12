@@ -111,7 +111,7 @@ CheckoutFeature.java          (marker, @Gherkin2JUnit + enableCompositeSteps + e
 
 ## Run it
 
-With Java 21 or newer and the local SpecBinder snapshot installed:
+With Java 17 or newer and the local SpecBinder snapshot installed:
 
 ```bash
 cd examples/going-further/example-11

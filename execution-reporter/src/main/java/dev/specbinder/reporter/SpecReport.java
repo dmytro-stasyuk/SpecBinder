@@ -3,8 +3,8 @@ package dev.specbinder.reporter;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * One spec of the file a report describes — a Feature, or one of its synonyms such as Ability — with the scenarios
@@ -27,8 +27,8 @@ public class SpecReport {
     private List<RuleReport> rules;
 
     public SpecReport() {
-        this.scenarios = new ArrayList<>();
-        this.rules = new ArrayList<>();
+        this.scenarios = new CopyOnWriteArrayList<>();
+        this.rules = new CopyOnWriteArrayList<>();
     }
 
     public String getId() {
@@ -60,7 +60,7 @@ public class SpecReport {
     }
 
     public void setScenarios(List<ScenarioNode> scenarios) {
-        this.scenarios = scenarios;
+        this.scenarios = scenarios == null ? null : new CopyOnWriteArrayList<>(scenarios);
     }
 
     public List<RuleReport> getRules() {
@@ -68,6 +68,6 @@ public class SpecReport {
     }
 
     public void setRules(List<RuleReport> rules) {
-        this.rules = rules;
+        this.rules = rules == null ? null : new CopyOnWriteArrayList<>(rules);
     }
 }

@@ -1,6 +1,6 @@
 package dev.specbinder.processor;
 
-import com.squareup.javapoet.*;
+import com.palantir.javapoet.*;
 import dev.specbinder.annotations.Gherkin2JUnit;
 import dev.specbinder.annotations.output.SourceFilePath;
 import dev.specbinder.annotations.output.SourceTimestamp;
@@ -339,7 +339,7 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
 
             // Add enum type imports if we're using qualified enum constants
             if (useQualifiedEnumConstants && enumTypesToImport != null && !enumTypesToImport.isEmpty()) {
-                source = addEnumTypeImportsToSource(source, javaFile.packageName, enumTypesToImport);
+                source = addEnumTypeImportsToSource(source, javaFile.packageName(), enumTypesToImport);
             }
 
             // Add additional regular imports collected during step processing (e.g., factory method types)
@@ -679,7 +679,7 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
                                                     CompositeStepTypeResolver.DataTableRowType rowType,
                                                     List<TableRow> rows) {
         TypeElement baseRowType = rowType.baseRowType();
-        List<String> columns = rows.getFirst().getCells().stream().map(cell -> cell.getValue().trim()).toList();
+        List<String> columns = rows.get(0).getCells().stream().map(cell -> cell.getValue().trim()).toList();
         ExecutableElement constructor = InnerTypeUtils.findAllArgsConstructor(baseRowType);
         List<String> constructorParams = constructor != null
                 ? InnerTypeUtils.getConstructorParameterNames(constructor, baseRowType)

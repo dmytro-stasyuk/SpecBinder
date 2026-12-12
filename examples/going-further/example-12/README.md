@@ -46,8 +46,8 @@ Given the shop has these customers:
 
 ## How a vertical table is generated
 
-The step method and the `Param` class are the ones the table written normally gives: the class is named after the
-last word of the step text, with one field per name, and each value column becomes one record:
+The step method and the `Param` record are the ones the table written normally gives: the record is named after the
+last word of the step text, with one component per name, and each value column becomes one record:
 
 ```java
 public abstract void theShopRegistersTheseCustomers(List<CustomersParam> customers);
@@ -67,7 +67,7 @@ theShopRegistersTheseCustomers(
         ));
 ```
 
-The comment above the call shows the table as written, with the `!`. The fields are typed as for a normal table:
+The comment above the call shows the table as written, with the `!`. The components are typed as for a normal table:
 `newsletter` holds `true` and `false`, so it is a `Boolean`.
 
 `the shop should have these customers:` checks the customers with a normal table of three columns, and shares
@@ -155,7 +155,7 @@ CustomerRecordsFeature.java          (marker, @Gherkin2JUnit + enableCompositeSt
 
 ## Run it
 
-With Java 21 or newer, from the repository root:
+With Java 17 or newer, from the repository root:
 
 ```bash
 ./mvnw -pl examples/going-further/example-12 -am test

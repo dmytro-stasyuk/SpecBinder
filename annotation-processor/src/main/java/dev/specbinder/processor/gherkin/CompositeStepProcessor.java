@@ -1,6 +1,6 @@
 package dev.specbinder.processor.gherkin;
 
-import com.squareup.javapoet.*;
+import com.palantir.javapoet.*;
 import dev.specbinder.annotations.output.composite.PentaConsumer;
 import dev.specbinder.annotations.output.composite.QuadConsumer;
 import dev.specbinder.annotations.output.composite.TriConsumer;
@@ -98,7 +98,6 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             List<MethodSpec> scenarioStepsMethodSpecs,
             List<ResolvedStepKeyword> resolvedStepKeywords,
             TypeSpec.Builder classBuilder,
-            List<MethodSpec> allMethodSpecs,
             Set<String> baseClassMethodNames,
             List<String> scenarioParameterNames,
             List<String> testMethodParameterNames,
@@ -205,8 +204,8 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
 
         // Add composite method to class if it doesn't already exist; a regular step method of the same name, for a use
         // of the step without sub-steps, is a separate overload
-        if (baseCompositeMethod == null && allMethodSpecs.stream()
-                .noneMatch(m -> m.name.equals(compositeMethodName) && isCompositeStepMethod(m))) {
+        if (baseCompositeMethod == null && JavaPoetUtils.methodsOf(classBuilder).stream()
+                .noneMatch(m -> m.name().equals(compositeMethodName) && isCompositeStepMethod(m))) {
             classBuilder.addMethod(compositeMethod);
         }
 
@@ -277,8 +276,9 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
             scenarioStepsMethodSpecs.add(subStepMethod);
 
             // Add sub-step method to class if needed
-            String subStepMethodName = subStepMethod.name;
-            if (allMethodSpecs.stream().noneMatch(m -> m.name.equals(subStepMethodName) && !isCompositeStepMethod(m))
+            String subStepMethodName = subStepMethod.name();
+            if (JavaPoetUtils.methodsOf(classBuilder).stream()
+                    .noneMatch(m -> m.name().equals(subStepMethodName) && !isCompositeStepMethod(m))
                     && !baseClassMethodNames.contains(subStepMethodName)) {
                 classBuilder.addMethod(subStepMethod);
             }
@@ -393,7 +393,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
     private ParentDataTable parentDataTable(Step parentStep, String compositeMethodName,
                                             ElementMethodUtils.MethodSignature baseCompositeMethod, int valueCount) {
         List<TableRow> rows = parentStep.getDataTable().get().getRows();
-        List<String> columns = rows.getFirst().getCells().stream().map(cell -> cell.getValue().trim()).toList();
+        List<String> columns = rows.get(0).getCells().stream().map(cell -> cell.getValue().trim()).toList();
         int dataRowCount = rows.size() - 1;
         boolean writtenVertically = VerticalTables.isWrittenVertically(parentStep.getDataTable().get());
         Map<String, ColumnReader> columnReaders = new LinkedHashMap<>();
@@ -612,12 +612,13 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
      * @return true for a composite step method
      */
     static boolean isCompositeStepMethod(MethodSpec method) {
-        if (method.parameters.isEmpty()) {
+        List<ParameterSpec> parameters = method.parameters();
+        if (parameters.isEmpty()) {
             return false;
         }
-        TypeName lastParameterType = method.parameters.get(method.parameters.size() - 1).type;
+        TypeName lastParameterType = parameters.get(parameters.size() - 1).type();
         TypeName rawType = lastParameterType instanceof ParameterizedTypeName parameterized
-                ? parameterized.rawType
+                ? parameterized.rawType()
                 : lastParameterType;
         return SUB_STEPS_TYPES.contains(rawType.toString());
     }

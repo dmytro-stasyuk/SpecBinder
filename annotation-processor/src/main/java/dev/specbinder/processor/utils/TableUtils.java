@@ -1,8 +1,8 @@
 package dev.specbinder.processor.utils;
 
-import com.squareup.javapoet.ClassName;
-import com.squareup.javapoet.MethodSpec;
-import com.squareup.javapoet.ParameterizedTypeName;
+import com.palantir.javapoet.ClassName;
+import com.palantir.javapoet.MethodSpec;
+import com.palantir.javapoet.ParameterizedTypeName;
 import dev.specbinder.processor.gherkin.utils.RecordMetadata;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.datatable.DataTable.TableConverter;
