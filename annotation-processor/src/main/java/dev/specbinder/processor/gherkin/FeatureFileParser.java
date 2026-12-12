@@ -3,6 +3,7 @@ package dev.specbinder.processor.gherkin;
 import dev.specbinder.processor.config.GeneratorOptions;
 import dev.specbinder.processor.exception.ProcessingException;
 import dev.specbinder.processor.support.LoggingSupport;
+import dev.specbinder.specreader.SpecFileSplitter;
 import dev.specbinder.specreader.SpecKeywords;
 import dev.specbinder.specreader.SpecParser;
 import dev.specbinder.specreader.SpecParser.ParsedSpec;

@@ -56,8 +56,8 @@ class RuleProcessor implements LoggingSupport, OptionsSupport, BaseTypeSupport {
         return baseType;
     }
 
-    void processRule(int ruleNumber, Rule rule, TypeSpec.Builder classBuilder, Map<String, List<Class<?>>> preComputedStepTypes, List<Step> featureBackgroundSteps, boolean ruleSkipped) {
-        processRule(ruleNumber, rule, classBuilder, classBuilder, "", "", preComputedStepTypes, featureBackgroundSteps, ruleSkipped);
+    void processRule(int ruleNumber, Rule rule, TypeSpec.Builder classBuilder, Map<String, List<Class<?>>> preComputedStepTypes, List<Step> featureBackgroundSteps) {
+        processRule(ruleNumber, rule, classBuilder, classBuilder, "", "", preComputedStepTypes, featureBackgroundSteps);
     }
 
     /**
@@ -72,7 +72,7 @@ class RuleProcessor implements LoggingSupport, OptionsSupport, BaseTypeSupport {
      */
     void processRule(int ruleNumber, Rule rule, TypeSpec.Builder classBuilder, TypeSpec.Builder targetClassBuilder,
                      String classNamePrefix, String methodNamePrefix, Map<String, List<Class<?>>> preComputedStepTypes,
-                     List<Step> featureBackgroundSteps, boolean ruleSkipped) {
+                     List<Step> featureBackgroundSteps) {
 
         List<Step> ruleBackgroundSteps = BackgroundStepCollector.collectRuleBackgroundSteps(rule);
         List<Step> combinedBackgroundSteps = BackgroundStepCollector.combine(featureBackgroundSteps, ruleBackgroundSteps);
@@ -99,8 +99,8 @@ class RuleProcessor implements LoggingSupport, OptionsSupport, BaseTypeSupport {
 
         List<RuleChild> children = rule.getChildren();
 
-        // Skip-tagged scenarios now generate skipped stub methods, so a rule "has scenarios" whenever any
-        // scenario is present, regardless of skip tags.
+        // The rule is the part that generates code — its skip-tagged scenarios left out — so a rule whose every
+        // scenario carries a skip tag has no scenarios here, and gets the empty-rule placeholder below.
         boolean hasScenarios = children.stream().anyMatch(child -> child.getScenario().isPresent());
 
         /*
@@ -166,12 +166,10 @@ class RuleProcessor implements LoggingSupport, OptionsSupport, BaseTypeSupport {
 
                 Scenario scenario = child.getScenario().get();
 
-                boolean scenarioSkipped = ruleSkipped || TagUtils.shouldSkipElement(scenario.getTags(), options.getSkipGenerationForTags());
-
                 ruleScenarioCount++;
                 ScenarioProcessor scenarioProcessor = new ScenarioProcessor(processingEnv, options, baseType, dataTableCollector, enumImportCollector, combinedBackgroundSteps);
                 String rulePrefix = methodNamePrefix + "rule_" + ruleNumber + "_";
-                MethodSpec.Builder scenarioMethodBuilder = scenarioProcessor.processScenario(rulePrefix, ruleScenarioCount, scenario, classBuilder, preComputedStepTypes, scenarioSkipped);
+                MethodSpec.Builder scenarioMethodBuilder = scenarioProcessor.processScenario(rulePrefix, ruleScenarioCount, scenario, classBuilder, preComputedStepTypes);
 
                 MethodSpec scenarioMethod = scenarioMethodBuilder.build();
                 nestedRuleClassBuilder.addMethod(scenarioMethod);
@@ -200,7 +198,7 @@ class RuleProcessor implements LoggingSupport, OptionsSupport, BaseTypeSupport {
                     .methodBuilder("noScenariosInRule")
                     .addModifiers(Modifier.PUBLIC);
 
-            if (ruleSkipped || "ABORT".equals(options.getEmptyRuleBehavior())) {
+            if ("ABORT".equals(options.getEmptyRuleBehavior())) {
                 noScenariosInRuleMSB.addStatement("$T.assumeTrue(false, \"Rule has no scenarios\")", Assumptions.class);
             } else if ("COMPILATION_ERROR".equals(options.getEmptyRuleBehavior())) {
                 noScenariosInRuleMSB.addCode("Rule doesn't have any scenarios\n");

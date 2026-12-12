@@ -67,13 +67,13 @@ Four classes and the spec, and only one of them is really about tracing:
 |------|------|
 | `PlaywrightTraceListener` | **The integration.** Implements `ExecutionBoundaryListener`; opens a trace chunk per step and records its path onto the report. |
 | `PlaywrightTracing` | Ordinary JUnit extension: launches Chromium, starts one trace for the feature, registers the listener. |
-| `CartTraceFeature` | The marker class: registers both extensions; `@Inherited`, so they cover the concrete test. |
+| `CartTraceFeature` | The marker class: turns on execution reports and registers `PlaywrightTracing`; both reach the concrete test. |
 | `CartTraceTest` | The concrete test, with step methods that drive the bundled `web/cart.html`. |
 | `CartTrace.specb` | The spec, co-located with its marker in `src/test/java`. |
 
 ```
-CartTraceFeature.java          (marker, @Gherkin2JUnit + @ExtendWith(SpecBinderReporter, PlaywrightTracing))
-  └→ CartTraceScenarios.java   (generated, abstract)
+CartTraceFeature.java          (marker, @Gherkin2JUnit + enableExecutionReports + @ExtendWith(PlaywrightTracing))
+  └→ CartTraceScenarios.java   (generated, abstract — @ExtendWith(SpecBinderReporter.class))
       └→ CartTraceTest.java    (your concrete class, implements the steps — the class JUnit runs)
 ```
 

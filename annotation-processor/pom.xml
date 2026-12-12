@@ -194,5 +194,17 @@
             <version>2.0.0-alpha1</version>
             <scope>test</scope>
         </dependency>
+        <!--
+            The feature tests compile the generated classes against this module's test classpath, and a class
+            generated with enableExecutionReports names the execution reporter, so the reporter has to be on it.
+            Test scope only: the generator itself never depends on the reporter. Declared last so the versions
+            Mockito brings (byte-buddy) win over the reporter's.
+        -->
+        <dependency>
+            <groupId>dev.specbinder</groupId>
+            <artifactId>execution-reporter</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

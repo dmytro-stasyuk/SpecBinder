@@ -8,7 +8,7 @@ Demonstrates running **the same specification at different application layers** 
 - Each concrete subclass supplies its own step implementations for a different application layer
 - All three tests exercise the same pricing logic and expect identical results
 - JUnit `@Tag` annotations allow each layer to run independently
-- `@ExtendWith(SpecBinderReporter.class)` on the marker enables a separate execution report for each concrete test class
+- `enableExecutionReports = true` on the marker gives each concrete test class a separate execution report
 
 ## Class hierarchy
 
@@ -36,8 +36,7 @@ All three use the same `CartPricingService`. The UI submits a real HTML form to 
 
 ```java
 @Gherkin2JUnit
-@Gherkin2JUnitOptions(descriptionAsAnnotation = true)
-@ExtendWith(SpecBinderReporter.class)
+@Gherkin2JUnitOptions(enableExecutionReports = true, descriptionAsAnnotation = true)
 public abstract class CartPricingFeature {
     public abstract void aCartHolding$p1ItemsPriced$p2(Integer quantity, String unitPrice);
 
@@ -54,7 +53,7 @@ The marker declares the shared step signatures. Each concrete test extends the g
 | File | Purpose |
 |---|---|
 | `src/test/java/.../CartPricing.specb` | Four scenarios covering quantities, discounts, and rounding |
-| `src/test/java/.../CartPricingFeature.java` | Marker class with abstract steps and the reporter extension |
+| `src/test/java/.../CartPricingFeature.java` | Marker class with abstract steps, turning on execution reports |
 | `src/test/java/.../CartPricingUnitTest.java` | Direct service calls; tagged `unit` |
 | `src/test/java/.../CartPricingSpringTest.java` | Spring bean calls; tagged `spring` |
 | `src/test/java/.../CartPricingUiTest.java` | Browser interactions and displayed-total assertions; tagged `ui` |

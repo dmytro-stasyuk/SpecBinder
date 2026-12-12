@@ -15,8 +15,8 @@ import java.util.List;
 /**
  * The generator options that decide how the spec behind a SpecBinder-generated test class is read: the
  * languages whose keywords a spec without a {@code # language:} header may use, a team's own synonyms for
- * keywords, the text stripped from the spec before it is parsed, and whether {@code *} steps are the sub-steps
- * of a composite step.
+ * keywords, the text stripped from the spec before it is parsed, whether {@code *} steps are the sub-steps
+ * of a composite step, and the tags whose specs, Rules and Scenarios generate no code.
  *
  * <p>They are read from the {@link Gherkin2JUnitOptions} declared on the generated class's superclasses —
  * the {@code @Gherkin2JUnit} marker class and the classes it extends — and merged the way the annotation
@@ -36,20 +36,29 @@ import java.util.List;
  * @param stripBetweenPatterns the two ends of each span stripped from the spec before it is parsed
  * @param enableCompositeSteps whether a step followed by {@code *} steps is a composite step holding them as its
  *                             sub-steps, rather than the {@code *} steps being steps of their own
+ * @param skipGenerationForTags regexes naming the tags whose specs, Rules and Scenarios generate no code, so they
+ *                             are left out of the spec as it is read, as the processor left them out
  */
 public record SpecReadingOptions(
         KeywordLanguage[] keywordLanguages,
         KeywordSynonyms keywordSynonyms,
         String[] stripPatterns,
         StripBetweenPattern[] stripBetweenPatterns,
-        boolean enableCompositeSteps) {
+        boolean enableCompositeSteps,
+        String[] skipGenerationForTags) {
 
     private static final KeywordLanguage[] DEFAULT_KEYWORD_LANGUAGES = {KeywordLanguage.ENGLISH};
 
     /** The options of a spec configured with none: English keywords only, nothing stripped, no composite steps. */
     public static final SpecReadingOptions DEFAULTS =
             new SpecReadingOptions(DEFAULT_KEYWORD_LANGUAGES, KeywordSynonyms.NONE, new String[0],
-                    new StripBetweenPattern[0], false);
+                    new StripBetweenPattern[0], false, new String[0]);
+
+    /** These options with {@code skipGenerationForTags} replaced. */
+    public SpecReadingOptions withSkipGenerationForTags(String[] patterns) {
+        return new SpecReadingOptions(keywordLanguages, keywordSynonyms, stripPatterns, stripBetweenPatterns,
+                enableCompositeSteps, patterns);
+    }
 
     /**
      * Returns the options the spec behind a test class was generated with. The generated class is the first
@@ -75,6 +84,7 @@ public record SpecReadingOptions(
         String[] stripPatterns = DEFAULTS.stripPatterns();
         StripBetweenPattern[] stripBetweenPatterns = DEFAULTS.stripBetweenPatterns();
         boolean enableCompositeSteps = DEFAULTS.enableCompositeSteps();
+        String[] skipGenerationForTags = DEFAULTS.skipGenerationForTags();
 
         // Base class first, so that what a subclass sets replaces what its base class sets
         for (int i = declaredOptions.size() - 1; i >= 0; i--) {
@@ -92,9 +102,12 @@ public record SpecReadingOptions(
             if (options.enableCompositeSteps()) {
                 enableCompositeSteps = true;
             }
+            if (options.skipGenerationForTags().length > 0) {
+                skipGenerationForTags = options.skipGenerationForTags();
+            }
         }
         return new SpecReadingOptions(keywordLanguages, keywordSynonymsOf(declaredKeywordSynonyms), stripPatterns,
-                stripBetweenPatterns, enableCompositeSteps);
+                stripBetweenPatterns, enableCompositeSteps, skipGenerationForTags);
     }
 
     /**

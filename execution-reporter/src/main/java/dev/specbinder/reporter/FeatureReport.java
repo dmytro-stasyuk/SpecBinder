@@ -1,43 +1,37 @@
 package dev.specbinder.reporter;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * The report of one test class's run of a spec file: when it ran, for how long, the summary of every result, and
+ * the specs the file holds, each with its own scenarios and Rules.
+ */
 @JsonPropertyOrder({
-        "schemaVersion", "sourceFilePath", "displayName", "description", "testClass",
-        "executedAt", "totalDurationMs", "summary", "scenarios", "rules"
+        "schemaVersion", "sourceFilePath", "testClass", "executedAt", "totalDurationMs", "summary", "specs"
 })
 public class FeatureReport {
 
     /**
-     * Bumped to 9 when reports moved from being named after the spec to being named after the
-     * test class that ran. The JSON shape is unchanged; the bump marks which layout on disk a
-     * file belongs to.
+     * Bumped to 10 when a report started listing the specs its file holds, each in an entry of {@code specs} with
+     * its own display name, description, scenarios and Rules, instead of holding one spec's at the top.
      */
-    public static final int SCHEMA_VERSION = 9;
+    public static final int SCHEMA_VERSION = 10;
 
     private int schemaVersion = SCHEMA_VERSION;
     private String sourceFilePath;
-    private String displayName;
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private String description;
     private String testClass;
     private Instant executedAt;
     private long totalDurationMs;
     private Summary summary;
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    private List<ScenarioNode> scenarios;
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    private List<RuleReport> rules;
+    private List<SpecReport> specs;
 
     public FeatureReport() {
         this.summary = new Summary();
-        this.scenarios = new ArrayList<>();
-        this.rules = new ArrayList<>();
+        this.specs = new ArrayList<>();
     }
 
     public int getSchemaVersion() {
@@ -54,22 +48,6 @@ public class FeatureReport {
 
     public void setSourceFilePath(String sourceFilePath) {
         this.sourceFilePath = sourceFilePath;
-    }
-
-    public String getDisplayName() {
-        return displayName;
-    }
-
-    public void setDisplayName(String displayName) {
-        this.displayName = displayName;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
     }
 
     public String getTestClass() {
@@ -104,19 +82,11 @@ public class FeatureReport {
         this.summary = summary;
     }
 
-    public List<ScenarioNode> getScenarios() {
-        return scenarios;
+    public List<SpecReport> getSpecs() {
+        return specs;
     }
 
-    public void setScenarios(List<ScenarioNode> scenarios) {
-        this.scenarios = scenarios;
-    }
-
-    public List<RuleReport> getRules() {
-        return rules;
-    }
-
-    public void setRules(List<RuleReport> rules) {
-        this.rules = rules;
+    public void setSpecs(List<SpecReport> specs) {
+        this.specs = specs;
     }
 }

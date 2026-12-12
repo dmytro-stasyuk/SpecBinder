@@ -1,10 +1,12 @@
 package dev.specbinder.reporter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.specbinder.annotations.output.Description;
 import dev.specbinder.annotations.output.ScenarioHash;
 import dev.specbinder.reporter.internal.SourceFeatureReader;
 import dev.specbinder.reporter.internal.SpecReadingOptions;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -12,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -46,25 +49,44 @@ final class ReportMerger {
 
     private static final Logger LOGGER = Logger.getLogger(ReportMerger.class.getName());
 
-    /** Generated method names carry their ordinals: {@code rule_2_scenario_3}, {@code scenario_1}. */
-    private static final Pattern ORDINALS = Pattern.compile("(?:rule_(\\d+)_)?scenario_(\\d+)");
+    /** A generated scenario method ends with its ordinal: {@code scenario_1}, {@code ability_2_rule_1_scenario_3}. */
+    private static final Pattern SCENARIO_METHOD = Pattern.compile(".*scenario_(\\d+)");
+    /** The test the generator gives a spec with neither Scenarios nor Rules. */
+    private static final String EMPTY_SPEC_PLACEHOLDER = "noScenariosInSpec";
+    /** A generated class ends with its ordinal: {@code Rule_2}, {@code Ability_2}, {@code Ability_2_Rule_1}. */
+    private static final Pattern CLASS_ORDINAL = Pattern.compile(".*_(\\d+)");
 
     private ReportMerger() {
     }
 
     /**
-     * A scenario slot the generated class still declares. {@code exampleRows} is the Examples
-     * table the spec declares for it today, empty for a plain scenario or when the spec could
-     * not be read.
+     * A scenario slot the generated class still declares: a method of the generated class, or of the class of the
+     * spec ({@code specClass}) or the Rule ({@code ruleClass}) it sits in, each named by its simple name.
+     * {@code key} is the slot's identity, the tail of a report id: {@code method}, or {@code NestedClass#method} for
+     * a method of a nested class. {@code exampleRows} is the Examples table the spec declares for it today, empty
+     * for a plain scenario or when the spec could not be read.
      */
-    private record Position(String key, String ruleClass, String ruleDisplayName, String hash,
-                            List<Map<String, String>> exampleRows) {
-        boolean isFeatureLevel() {
-            return ruleClass == null;
-        }
+    private record Position(String key, String method, String specClass, String ruleClass, String ruleDisplayName,
+                            String hash, List<Map<String, String>> exampleRows) {
 
         Position withExampleRows(List<Map<String, String>> rows) {
-            return new Position(key, ruleClass, ruleDisplayName, hash, rows);
+            return new Position(key, method, specClass, ruleClass, ruleDisplayName, hash, rows);
+        }
+
+        boolean isPlaceholder() {
+            return EMPTY_SPEC_PLACEHOLDER.equals(method);
+        }
+
+        /** The id a result takes at this slot in the report of {@code testClass}. */
+        String idIn(String testClass) {
+            return classIdIn(testClass) + "#" + method;
+        }
+
+        /** The id of the class holding this slot — the Rule's, else the spec's, else the test class. */
+        String classIdIn(String testClass) {
+            return testClass
+                    + (specClass == null ? "" : "$" + specClass)
+                    + (ruleClass == null ? "" : "$" + ruleClass);
         }
     }
 
@@ -78,9 +100,13 @@ final class ReportMerger {
         FeatureReport previous = readIfUsable(fresh, target, mapper);
         if (previous != null) {
             List<Position> declared = declaredPositions(testClass);
-            attachExampleRows(declared, fresh.getSourceFilePath(), SpecReadingOptions.of(testClass),
-                    classLoaderOf(testClass));
-            carryOver(previous, fresh, declared);
+            // With no slot the generated class is known to declare, there is nothing to lay results out against;
+            // the run's own results stand rather than a report emptied of them.
+            if (!declared.isEmpty()) {
+                attachExampleRows(declared, fresh.getSourceFilePath(), SpecReadingOptions.of(testClass),
+                        classLoaderOf(testClass));
+                carryOver(previous, fresh, declared, testClass);
+            }
         }
         return recomputeDerivedFields(fresh);
     }
@@ -95,25 +121,29 @@ final class ReportMerger {
      * <p>A partial run reports only the rows it ran, so the merged rows have to be laid out
      * against something; the spec is that something. Reading it here rather than off the
      * generated class also means the order survives whatever provider annotation the generator
-     * happens to emit. Positions pair with parsed scenarios by generation order — feature-level
-     * scenarios first, then each Rule's — the same order {@link #declaredPositions} produces.
+     * happens to emit. Positions pair with parsed scenarios by generation order — each spec's own
+     * scenarios first, then each of its Rules', spec after spec — the same order {@link #declaredPositions}
+     * produces. An empty spec's placeholder test has no scenario in the spec to pair with.
      */
     private static void attachExampleRows(List<Position> declared, String sourceFilePath,
                                           SpecReadingOptions options, ClassLoader classLoader) {
         if (declared.isEmpty() || sourceFilePath == null) {
             return;
         }
-        SourceFeatureReader.ParsedFeature parsed =
-                SourceFeatureReader.parse(sourceFilePath, options, classLoader);
-        List<SourceFeatureReader.ParsedScenario> flat = new ArrayList<>(parsed.scenarios());
-        for (SourceFeatureReader.ParsedRule rule : parsed.rules()) {
-            flat.addAll(rule.scenarios());
+        List<SourceFeatureReader.ParsedScenario> flat = SourceFeatureReader.scenariosInGenerationOrder(
+                SourceFeatureReader.parse(sourceFilePath, options, classLoader));
+        List<Integer> scenarioSlots = new ArrayList<>();
+        for (int i = 0; i < declared.size(); i++) {
+            if (!declared.get(i).isPlaceholder()) {
+                scenarioSlots.add(i);
+            }
         }
-        if (flat.size() != declared.size()) {
+        if (flat.size() != scenarioSlots.size()) {
             return;             // the spec has moved on from the generated class; trust neither
         }
-        for (int i = 0; i < declared.size(); i++) {
-            declared.set(i, declared.get(i).withExampleRows(flat.get(i).examplesRows()));
+        for (int i = 0; i < scenarioSlots.size(); i++) {
+            int slot = scenarioSlots.get(i);
+            declared.set(slot, declared.get(slot).withExampleRows(flat.get(i).examplesRows()));
         }
     }
 
@@ -140,53 +170,98 @@ final class ReportMerger {
         return previous;
     }
 
-    /** Every scenario slot the generated class declares, in generation order. */
+    /**
+     * Every scenario slot the generated class declares, in generation order: a spec's own scenarios first, then each
+     * of its Rules', spec after spec when the file holds several.
+     */
     private static List<Position> declaredPositions(Class<?> testClass) {
         List<Position> positions = new ArrayList<>();
         if (testClass == null) {
             return positions;
         }
-        for (Class<?> cls = testClass; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
-            for (Method method : cls.getDeclaredMethods()) {
-                if (isScenarioMethod(method.getName())) {
-                    positions.add(new Position(method.getName(), null, null, hashOn(method), List.of()));
+        if (SpecBinderReporter.holdsSeveralSpecs(testClass)) {
+            for (Class<?> spec : inOrder(nestedClassesOf(testClass, SpecBinderReporter::isSpecClass))) {
+                addSlotsOf(positions, List.of(spec), spec.getSimpleName(), null, null);
+                for (Class<?> rule : inOrder(nestedClassesOf(spec, cls -> true))) {
+                    addSlotsOf(positions, List.of(rule), spec.getSimpleName(), rule.getSimpleName(), displayNameOf(rule));
                 }
             }
-            for (Class<?> nested : cls.getDeclaredClasses()) {
-                DisplayName name = nested.getAnnotation(DisplayName.class);
-                for (Method method : nested.getDeclaredMethods()) {
-                    if (isScenarioMethod(method.getName())) {
-                        positions.add(new Position(
-                                nested.getSimpleName() + "#" + method.getName(),
-                                nested.getSimpleName(),
-                                name != null ? name.value() : nested.getSimpleName(),
-                                hashOn(method),
-                                List.of()));
-                    }
-                }
-            }
+            return positions;
         }
-        positions.sort((a, b) -> Integer.compare(order(a.key()), order(b.key())));
+        List<Class<?>> chain = new ArrayList<>();
+        for (Class<?> cls = testClass; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
+            chain.add(cls);
+        }
+        addSlotsOf(positions, chain, null, null, null);
+        for (Class<?> rule : inOrder(nestedClassesOf(testClass, cls -> true))) {
+            addSlotsOf(positions, List.of(rule), null, rule.getSimpleName(), displayNameOf(rule));
+        }
         return positions;
     }
 
+    /** Adds the scenario slots the {@code classes} declare, by ordinal, as slots of the given spec and Rule. */
+    private static void addSlotsOf(List<Position> positions, List<Class<?>> classes, String specClass,
+                                   String ruleClass, String ruleDisplayName) {
+        Map<String, Method> methods = new LinkedHashMap<>();
+        for (Class<?> cls : classes) {
+            for (Method method : cls.getDeclaredMethods()) {
+                if (isScenarioMethod(method.getName())) {
+                    methods.putIfAbsent(method.getName(), method);
+                }
+            }
+        }
+        List<Method> ordered = new ArrayList<>(methods.values());
+        ordered.sort(Comparator.comparingInt(method -> methodOrdinal(method.getName())));
+        String owner = ruleClass != null ? ruleClass : specClass;
+        for (Method method : ordered) {
+            String key = owner == null ? method.getName() : owner + "#" + method.getName();
+            positions.add(new Position(key, method.getName(), specClass, ruleClass, ruleDisplayName,
+                    hashOn(method), List.of()));
+        }
+    }
+
+    /** The {@code @Nested} classes declared on {@code outer} or on its superclasses that {@code wanted} accepts. */
+    private static List<Class<?>> nestedClassesOf(Class<?> outer, Predicate<Class<?>> wanted) {
+        Map<String, Class<?>> nested = new LinkedHashMap<>();
+        for (Class<?> cls = outer; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
+            for (Class<?> declared : cls.getDeclaredClasses()) {
+                if (declared.isAnnotationPresent(Nested.class) && wanted.test(declared)) {
+                    nested.putIfAbsent(declared.getSimpleName(), declared);
+                }
+            }
+        }
+        return new ArrayList<>(nested.values());
+    }
+
+    /** Generated classes by the ordinal their name ends with: {@code Feature_1} before {@code Ability_2}. */
+    private static List<Class<?>> inOrder(List<Class<?>> classes) {
+        List<Class<?>> ordered = new ArrayList<>(classes);
+        ordered.sort(Comparator.comparingInt(cls -> ordinalOf(CLASS_ORDINAL, cls.getSimpleName())));
+        return ordered;
+    }
+
     private static boolean isScenarioMethod(String name) {
-        return ORDINALS.matcher(name).matches();
+        return EMPTY_SPEC_PLACEHOLDER.equals(name) || SCENARIO_METHOD.matcher(name).matches();
+    }
+
+    /** A scenario method's ordinal; an empty spec's placeholder, the only test of its class, comes first. */
+    private static int methodOrdinal(String name) {
+        return EMPTY_SPEC_PLACEHOLDER.equals(name) ? 0 : ordinalOf(SCENARIO_METHOD, name);
+    }
+
+    private static int ordinalOf(Pattern pattern, String name) {
+        Matcher m = pattern.matcher(name);
+        return m.matches() ? Integer.parseInt(m.group(1)) : Integer.MAX_VALUE;
+    }
+
+    private static String displayNameOf(Class<?> cls) {
+        DisplayName name = cls.getAnnotation(DisplayName.class);
+        return name != null ? name.value() : cls.getSimpleName();
     }
 
     private static String hashOn(Method method) {
         ScenarioHash annotation = method.getAnnotation(ScenarioHash.class);
         return annotation == null ? null : annotation.value();
-    }
-
-    /** Sort key placing feature-level scenarios first, then each Rule's, by declared ordinal. */
-    private static int order(String key) {
-        Matcher m = ORDINALS.matcher(key.contains("#") ? key.substring(key.indexOf('#') + 1) : key);
-        if (!m.matches()) {
-            return Integer.MAX_VALUE;
-        }
-        int rule = m.group(1) == null ? 0 : Integer.parseInt(m.group(1));
-        return rule * 1000 + Integer.parseInt(m.group(2));
     }
 
     /** The position part of a node id: {@code Rule_1#method}, or just {@code method}. */
@@ -204,9 +279,10 @@ final class ReportMerger {
      * Places every result — fresh and carried — at the position it now belongs to, and rebuilds
      * the report's structure around them.
      */
-    private static void carryOver(FeatureReport previous, FeatureReport fresh, List<Position> declared) {
+    private static void carryOver(FeatureReport previous, FeatureReport fresh, List<Position> declared,
+                                  Class<?> testClass) {
         Map<String, ScenarioNode> placed = new LinkedHashMap<>();
-        for (ScenarioNode node : flatten(fresh)) {
+        for (ScenarioNode node : SpecBinderReporter.allScenarios(fresh)) {
             placed.put(positionOf(node.getId()), node);         // a fresh result always wins
         }
         Map<String, Position> byKey = new LinkedHashMap<>();
@@ -222,7 +298,7 @@ final class ReportMerger {
         // Every recorded result is a candidate, including one whose position a fresh result has
         // just taken: its content may now live at a different position, and discarding it here
         // would lose the outcome of a scenario that merely moved.
-        List<ScenarioNode> carryable = flatten(previous);
+        List<ScenarioNode> carryable = SpecBinderReporter.allScenarios(previous);
 
         // Exact matches first — still at their position, still the same content. Only once those
         // hold their slots can a moved result be matched on content alone, or a scenario sharing
@@ -231,9 +307,8 @@ final class ReportMerger {
         List<ScenarioNode> unmatched = new ArrayList<>();
         for (ScenarioNode node : carryable) {
             Position at = byKey.get(positionOf(node.getId()));
-            if (at != null && !placed.containsKey(at.key())
-                    && at.hash() != null && at.hash().equals(node.getScenarioHash())) {
-                place(placed, claimed, at, node);
+            if (at != null && !placed.containsKey(at.key()) && sameContent(at, node)) {
+                place(placed, claimed, at, node, fresh.getTestClass());
             } else {
                 unmatched.add(node);
             }
@@ -246,7 +321,7 @@ final class ReportMerger {
         for (ScenarioNode node : unmatched) {
             Position moved = firstFreeWithHash(declared, placed, claimed, node.getScenarioHash());
             if (moved != null) {
-                place(placed, claimed, moved, node);
+                place(placed, claimed, moved, node, fresh.getTestClass());
             } else {
                 stillUnplaced.add(node);
             }
@@ -258,11 +333,22 @@ final class ReportMerger {
         for (ScenarioNode node : stillUnplaced) {
             Position at = byKey.get(positionOf(node.getId()));
             if (at != null && !placed.containsKey(at.key())) {
-                place(placed, claimed, at, node);
+                place(placed, claimed, at, node, fresh.getTestClass());
             }
             // otherwise the scenario is gone from the spec, so its result goes with it
         }
-        rebuild(fresh, declared, placed);
+        rebuild(fresh, declared, placed, testClass);
+    }
+
+    /**
+     * Whether a recorded result describes the scenario now at {@code position}: the same content, or — for an empty
+     * spec's placeholder test, which carries no content to compare — the same placeholder.
+     */
+    private static boolean sameContent(Position position, ScenarioNode node) {
+        if (position.hash() == null) {
+            return position.isPlaceholder() && node.getScenarioHash() == null;
+        }
+        return position.hash().equals(node.getScenarioHash());
     }
 
     /**
@@ -276,7 +362,7 @@ final class ReportMerger {
                                                     Map<String, ScenarioNode> placed,
                                                     Map<String, Position> byKey) {
         Map<String, ScenarioNode> recorded = new LinkedHashMap<>();
-        for (ScenarioNode node : flatten(previous)) {
+        for (ScenarioNode node : SpecBinderReporter.allScenarios(previous)) {
             recorded.put(positionOf(node.getId()), node);
         }
         for (Map.Entry<String, ScenarioNode> entry : placed.entrySet()) {
@@ -394,70 +480,94 @@ final class ReportMerger {
 
     /** Re-keys the node's id onto the position it now occupies and records the placement. */
     private static void place(Map<String, ScenarioNode> placed, Set<String> claimed,
-                              Position position, ScenarioNode node) {
-        String id = node.getId();
-        int hash = id.indexOf('#');
-        String owner = hash < 0 ? id : id.substring(0, hash);
-        int dollar = owner.lastIndexOf('$');
-        String outer = dollar < 0 ? owner : owner.substring(0, dollar);
-        node.setId(position.isFeatureLevel()
-                ? outer + "#" + position.key()
-                : outer + "$" + position.key());
+                              Position position, ScenarioNode node, String testClass) {
+        node.setId(position.idIn(testClass));
         placed.put(position.key(), node);
         claimed.add(position.key());
     }
 
-    /** Lays the placed results back out as feature-level scenarios and Rule groups. */
+    /**
+     * Lays the placed results back out spec by spec, each spec's own scenarios first and then its Rule groups. A spec
+     * or a Rule is listed only when some result sits in it; one that did not run keeps the name its class declares.
+     */
     private static void rebuild(FeatureReport fresh, List<Position> declared,
-                                Map<String, ScenarioNode> placed) {
+                                Map<String, ScenarioNode> placed, Class<?> testClass) {
+        Map<String, SpecReport> freshSpecs = new LinkedHashMap<>();
         Map<String, RuleReport> freshRules = new LinkedHashMap<>();
-        for (RuleReport rule : nullToEmpty(fresh.getRules())) {
-            freshRules.put(positionOfRule(rule.getId()), rule);
+        for (SpecReport spec : nullToEmpty(fresh.getSpecs())) {
+            freshSpecs.put(lastSegmentOf(spec.getId()), spec);
+            for (RuleReport rule : nullToEmpty(spec.getRules())) {
+                freshRules.put(lastSegmentOf(rule.getId()), rule);
+            }
         }
-        List<ScenarioNode> scenarios = new ArrayList<>();
+        // a file holding one spec has that spec's entry from the run; it holds every slot
+        SpecReport onlySpec = fresh.getSpecs().isEmpty() ? null : fresh.getSpecs().get(0);
+
+        Map<String, SpecReport> specs = new LinkedHashMap<>();
         Map<String, RuleReport> rules = new LinkedHashMap<>();
         for (Position position : declared) {
             ScenarioNode node = placed.get(position.key());
             if (node == null) {
                 continue;
             }
-            if (position.isFeatureLevel()) {
-                scenarios.add(node);
+            String specKey = position.specClass() == null ? "" : position.specClass();
+            SpecReport spec = specs.computeIfAbsent(specKey, key -> {
+                SpecReport existing = key.isEmpty() ? onlySpec : freshSpecs.get(key);
+                SpecReport out = existing != null ? existing : specOfClass(fresh, testClass, key);
+                out.setScenarios(new ArrayList<>());
+                out.setRules(new ArrayList<>());
+                return out;
+            });
+            if (position.ruleClass() == null) {
+                spec.getScenarios().add(node);
                 continue;
             }
             RuleReport rule = rules.computeIfAbsent(position.ruleClass(), key -> {
                 RuleReport existing = freshRules.get(key);
                 RuleReport out = existing != null ? existing : new RuleReport();
-                out.setId(ruleId(fresh.getTestClass(), key));
+                out.setId(position.classIdIn(fresh.getTestClass()));
                 out.setDisplayName(position.ruleDisplayName());
                 out.setScenarios(new ArrayList<>());
+                spec.getRules().add(out);
                 return out;
             });
             rule.getScenarios().add(node);
         }
-        fresh.setScenarios(scenarios);
-        fresh.setRules(new ArrayList<>(rules.values()));
+        fresh.setSpecs(new ArrayList<>(specs.values()));
     }
 
-    private static String positionOfRule(String id) {
-        int dollar = id.lastIndexOf('$');
-        return dollar < 0 ? id : id.substring(dollar + 1);
-    }
-
-    private static String ruleId(String testClass, String ruleClass) {
-        return testClass + "$" + ruleClass;
-    }
-
-    private static List<ScenarioNode> flatten(FeatureReport report) {
-        List<ScenarioNode> all = new ArrayList<>(nullToEmpty(report.getScenarios()));
-        for (RuleReport rule : nullToEmpty(report.getRules())) {
-            all.addAll(nullToEmpty(rule.getScenarios()));
+    /**
+     * The entry of a spec that did not run: named, and described, by the class it was generated into, or for a file
+     * holding one spec by the test class.
+     */
+    private static SpecReport specOfClass(FeatureReport fresh, Class<?> testClass, String specClass) {
+        SpecReport spec = new SpecReport();
+        if (specClass.isEmpty()) {
+            spec.setId(fresh.getTestClass());
+            return spec;
         }
-        return all;
+        spec.setId(fresh.getTestClass() + "$" + specClass);
+        for (Class<?> cls = testClass; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
+            for (Class<?> declared : cls.getDeclaredClasses()) {
+                if (declared.getSimpleName().equals(specClass)) {
+                    spec.setDisplayName(displayNameOf(declared));
+                    Description description = declared.getAnnotation(Description.class);
+                    spec.setDescription(description == null ? null : description.value().strip());
+                    return spec;
+                }
+            }
+        }
+        return spec;
+    }
+
+    /** The last segment of an id naming a class: {@code Ability_2_Rule_1} of {@code pkg.OrdersTest$Ability_2$…}. */
+    private static String lastSegmentOf(String id) {
+        int dollar = id.lastIndexOf('$');
+        return dollar < 0 ? "" : id.substring(dollar + 1);
     }
 
     private static FeatureReport recomputeDerivedFields(FeatureReport report) {
-        List<ScenarioNode> all = allNodes(report);
+        List<ScenarioNode> all = SpecBinderReporter.allScenarios(report);
         Summary summary = new Summary();
         Instant newest = null;
         long total = 0;
@@ -488,14 +598,6 @@ final class ReportMerger {
         }
         report.setTotalDurationMs(total);
         return report;
-    }
-
-    private static List<ScenarioNode> allNodes(FeatureReport report) {
-        List<ScenarioNode> all = new ArrayList<>(nullToEmpty(report.getScenarios()));
-        for (RuleReport rule : nullToEmpty(report.getRules())) {
-            all.addAll(nullToEmpty(rule.getScenarios()));
-        }
-        return all;
     }
 
     /** A plain scenario carries its own moment; an outline's is the latest of its rows. */

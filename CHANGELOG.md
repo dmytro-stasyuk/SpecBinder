@@ -8,9 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- A scenario that fails or is aborted outside any of its steps, such as the placeholder test of a spec without scenarios, now records why as an `error` on its own entry in the execution report, so the report says why it didn't pass.
+- Execution reports can now be turned on with `@Gherkin2JUnitOptions(enableExecutionReports = true)`, which registers the execution reporter on every generated test class, so no `@ExtendWith` needs writing by hand. The `execution-reporter` artifact is still added as a test dependency of its own, and the SpecBinder IntelliJ plugin shows a spec's report only when this option registered the reporter.
+
 ### Changed
 
+- **⚠️ BREAKING:** The execution report now lists the specs of its spec file under `specs`, each with its own `id`, `displayName`, `description`, `scenarios` and `rules`, so a file holding several specs reports each one on its own. A file holding one spec has a single entry, with the test class as its `id`, while the run's details stay at the top. The report schema version is now 10, so anything reading reports needs updating.
+- **⚠️ BREAKING:** An `ExecutionBoundaryListener` is now told `specTestStarted`/`specTestFinished` around a test class's run of a spec file, carrying the test class and the file, and `specStarted`/`specFinished` around each spec in it, a file holding one spec included; `featureStarted` and `featureFinished` are gone. `ruleStarted` is now heard only for Gherkin Rules, no longer for the class a spec runs in.
+- **⚠️ BREAKING:** A Scenario or Rule tagged with a tag named in `skipGenerationForTags` now generates no code at all, as a tagged spec already did, instead of a test that aborts. The scenarios, Rules and specs after it are numbered as if it weren't in the file, so their generated names shift when you tag or untag one, and a Rule or spec whose every scenario is tagged gets its empty placeholder test.
+
 ### Fixed
+
+- In a spec file holding several specs, the execution report now carries every step's Gherkin text, re-running part of the file keeps the other specs' results instead of writing an empty report, and a step used only inside a spec's Rule reports its real outcome instead of showing as skipped.
 
 ### Removed
 

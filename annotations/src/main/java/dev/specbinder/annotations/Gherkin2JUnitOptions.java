@@ -259,28 +259,25 @@ public @interface Gherkin2JUnitOptions {
     KeywordSynonym[] keywordSynonyms() default {};
 
     /**
-     * Specifies regex patterns for Gherkin tags that mark elements to be generated as skipped rather than
-     * executed.
+     * Specifies regex patterns for Gherkin tags that mark elements to be left out of code generation altogether.
      * <p>
      * Each value is treated as a Java regular expression and matched against the tag names
      * on Feature, Rule, and Scenario elements (without the leading {@code @} symbol).
-     * When any tag on an element matches any of the specified patterns, the generator handles that element
-     * as follows:
+     * When any tag on an element matches any of the specified patterns, the generator generates no code for it:
      * <ul>
-     *   <li><b>Scenario</b> &mdash; the {@code @Test} (or {@code @ParameterizedTest}) method is still
-     *       generated, but its body contains only the Gherkin steps as a comment followed by
-     *       {@code Assumptions.assumeTrue(false, ...)}, so the test is reported as skipped. No step methods
-     *       are generated for steps that appear only in skipped scenarios.</li>
-     *   <li><b>Rule</b> &mdash; the {@code @Nested} class is still generated and each of its scenarios is
-     *       generated as a skipped test (as above). A tagged Rule with no scenarios generates the usual
-     *       single skipped placeholder test.</li>
-     *   <li><b>Feature</b> &mdash; no test class is generated at all; the feature is dropped entirely from
-     *       code generation.</li>
+     *   <li><b>Scenario</b> &mdash; no test method, and no step methods for steps that appear only in skipped
+     *       scenarios.</li>
+     *   <li><b>Rule</b> &mdash; no {@code @Nested} class, whether or not the Rule has scenarios.</li>
+     *   <li><b>Feature</b> &mdash; no class: no test class for a file holding one spec, no nested class for one
+     *       of several specs.</li>
      * </ul>
+     * Generated members are numbered over the elements that generate code, so those after a skipped element take
+     * the numbers they would have if it were not in the file. A Rule or Feature whose every scenario is skipped is
+     * empty, and gets the placeholder test {@link #emptyRuleBehavior()} or {@link #emptySpecBehavior()} sets. A tag
+     * on an Examples table never skips anything: its rows only supply the parameters of the outline's test method.
      * <p>
-     * This is useful for keeping elements that are not meant to be executed as automated tests,
-     * such as manual test cases or work-in-progress scenarios, visible in the generated test class
-     * (reported as skipped) without removing them from the specification.
+     * This is useful for keeping elements that are not meant to be executed as automated tests, such as manual
+     * test cases or work-in-progress scenarios, in the specification without generating tests for them.
      * <p>
      * Each pattern is matched against the full tag name (without the leading {@code @}).
      * Use {@code .*} for wildcard matching. Patterns are case-sensitive by default;
@@ -290,20 +287,10 @@ public @interface Gherkin2JUnitOptions {
      * <pre>
      * &#64;Gherkin2JUnitOptions(skipGenerationForTags = {"manual", "wip-.*", "(?i)ignore"})
      * </pre>
-     * This would generate skipped tests for elements tagged with {@code @manual}, any tag starting
+     * This would generate no code for elements tagged with {@code @manual}, any tag starting
      * with {@code @wip-} (e.g., {@code @wip-sprint-42}), or {@code @ignore}/{@code @IGNORE}/{@code @Ignore}.
-     * <p>
-     * Given the following feature file:
-     * <pre>
-     * &#64;manual
-     * Scenario: User verifies printed report visually
-     *   Given a printed report
-     *   Then the layout matches the approved template
-     * </pre>
-     * The above scenario would be generated as a {@code @Test} method whose body skips via
-     * {@code Assumptions.assumeTrue(false, ...)} instead of executing the steps.
      *
-     * @return the array of regex patterns for tags whose elements should be generated as skipped
+     * @return the array of regex patterns for tags whose elements generate no code
      */
     String[] skipGenerationForTags() default {};
 
@@ -727,6 +714,24 @@ public @interface Gherkin2JUnitOptions {
      * @return true if scenario hashes should be emitted, false otherwise
      */
     boolean emitScenarioHash() default true;
+
+    /**
+     * Controls whether running the generated tests writes execution reports: a JSON file per spec file recording
+     * how each scenario and step ran, which the SpecBinder IntelliJ plugin shows beside the spec.
+     * <p>
+     * When {@code true}: each generated class is annotated with
+     * {@code @ExtendWith(dev.specbinder.reporter.SpecBinderReporter.class)}, which the test class extending it
+     * inherits. The reporter is a separate artifact: add {@code dev.specbinder:execution-reporter} to the test
+     * dependencies. It brings in {@code annotations}, so it can take that dependency's place. Without it the
+     * generated classes fail to compile with "cannot find symbol: class SpecBinderReporter".
+     * <p>
+     * When {@code false} (default): no reporter is registered and no report is written, and the IDE plugin shows
+     * the IDE's own test results for the spec. The plugin reads a report only for a spec whose generated class
+     * this option set up, so registering the reporter by hand does not show its results in the IDE.
+     *
+     * @return true if the generated tests should write execution reports, false otherwise
+     */
+    boolean enableExecutionReports() default false;
 
     /**
      * Controls how Gherkin description text (the free-text lines under a Feature, Rule, Scenario, or

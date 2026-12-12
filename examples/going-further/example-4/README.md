@@ -1,8 +1,8 @@
 # Example 4: SpecBinder Execution Reporter
 
 This example showcases the `dev.specbinder:execution-reporter` module — a JUnit 5 extension that
-writes one JSON file per feature under the project's build output directory. It is activated
-explicitly by annotating the marker class with `@ExtendWith(SpecBinderReporter.class)`.
+writes one JSON file per feature under the project's build output directory. It is switched on with the
+`enableExecutionReports` option on the marker class.
 
 ## Run it
 
@@ -23,27 +23,31 @@ The feature is crafted to exercise the listener's main code paths:
 - Several plain scenarios that pass (real assertions in `ShoppingCartTest` against an in-memory `Cart`).
 - One scenario that intentionally asserts the wrong total → `status: "failed"`, `error` block populated.
 - One scenario whose `Given` step calls `Assumptions.abort(...)` → `status: "aborted"`.
-- A `Rule` with two scenarios → routed under the report's `rules[]` branch.
+- A `Rule` with two scenarios → routed under the spec's `rules[]` branch.
 - A `Scenario Outline` with three example rows → represented as a `scenarioOutline` node with
   three entries inside `examples[]`, each carrying its own `examplesRow` map.
 
 The schema is hierarchical:
 
 ```text
-feature
-├── scenarios[]   ← plain scenarios + Scenario Outlines under the feature directly
-└── rules[]
-    └── scenarios[]   ← scenarios that live under a Rule
+report            ← the run: when it ran, for how long, and the summary of every result
+└── specs[]       ← one entry per spec in the file, here the one Feature
+    ├── scenarios[]   ← plain scenarios + Scenario Outlines under the spec directly
+    └── rules[]
+        └── scenarios[]   ← scenarios that live under a Rule
 ```
 
-Every node — feature, rule, scenario, outline, example — uses the same `displayName` field name.
+A spec file holding several specs — several `Feature:` or `Ability:` blocks — gets one entry in `specs[]` for each,
+in the file's order. Every node — spec, rule, scenario, outline, example — uses the same `displayName` field name.
 
 ## Generation options
 
 ```java
-@Gherkin2JUnitOptions(descriptionAsAnnotation = true)
+@Gherkin2JUnitOptions(enableExecutionReports = true, descriptionAsAnnotation = true)
 ```
 
+- **`enableExecutionReports = true`** registers the execution reporter on the generated class, so every
+  run of the spec writes its report. See *How activation works* below.
 - **`descriptionAsAnnotation = true`** emits Gherkin descriptions (Feature / Rule / Scenario) as
   runtime-retained `@Description` annotations, which the reporter surfaces as `description` fields in
   the JSON. It defaults to `false`. This feature's `Feature:` and `Rule:` blocks both carry a
@@ -56,18 +60,23 @@ source spec file.
 
 ## How activation works
 
-Add `dev.specbinder:execution-reporter` as a `test`-scope dependency, then annotate the marker
-class with `@ExtendWith(SpecBinderReporter.class)`. `SpecBinderReporter` is a JUnit 5 extension;
-because `@ExtendWith` is `@Inherited`, placing it on the abstract marker means the concrete
-`ShoppingCartTest` that JUnit runs inherits it, so one annotation covers the whole feature. The report
-is named after that concrete class. Only
-classes carrying the extension produce a report — every other test is left untouched.
+Add `dev.specbinder:execution-reporter` as a `test`-scope dependency (it brings in `annotations`, so it can take
+that dependency's place), then set `enableExecutionReports = true` in the marker class's `@Gherkin2JUnitOptions`.
+The generated `ShoppingCartScenarios` then carries `@ExtendWith(SpecBinderReporter.class)`. `SpecBinderReporter` is a
+JUnit 5 extension, and because `@ExtendWith` is `@Inherited`, the concrete `ShoppingCartTest` that JUnit runs
+inherits it, so one option covers the whole feature. The report is named after that concrete class. Only classes
+carrying the extension produce a report — every other test is left untouched.
+
+Without the `execution-reporter` dependency, the generated class doesn't compile: it fails with "cannot find symbol:
+class SpecBinderReporter". The SpecBinder IntelliJ plugin shows a spec's report only when this option registered the
+reporter; a reporter registered by hand still writes reports, but the IDE shows its own test results instead.
 
 ## Class hierarchy
 
 ```
-ShoppingCartFeature.java          (marker, @Gherkin2JUnit + @ExtendWith(SpecBinderReporter.class))
-  └→ ShoppingCartScenarios.java   (generated, abstract — @Description and @ScenarioHash on each scenario)
+ShoppingCartFeature.java          (marker, @Gherkin2JUnit + enableExecutionReports = true)
+  └→ ShoppingCartScenarios.java   (generated, abstract — @ExtendWith(SpecBinderReporter.class),
+                                   @Description and @ScenarioHash on each scenario)
       └→ ShoppingCartTest.java    (your concrete class, implements the steps — the class JUnit runs)
 ```
 

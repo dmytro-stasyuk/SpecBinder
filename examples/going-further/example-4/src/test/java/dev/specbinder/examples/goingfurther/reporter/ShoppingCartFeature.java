@@ -2,16 +2,14 @@ package dev.specbinder.examples.goingfurther.reporter;
 
 import dev.specbinder.annotations.Gherkin2JUnit;
 import dev.specbinder.annotations.Gherkin2JUnitOptions;
-import dev.specbinder.reporter.SpecBinderReporter;
-
-import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
- * Marker class for the ShoppingCart spec. It switches on the execution reporter and the one
- * generation option that enriches the report; the step methods live in ShoppingCartTest.
+ * Marker class for the ShoppingCart spec. It switches on execution reports and the one
+ * generation option that enriches them; the step methods live in ShoppingCartTest.
  * <p>
- * {@code @ExtendWith} is {@code @Inherited}, so placing the reporter here covers the concrete
- * ShoppingCartTest that JUnit actually runs.
+ * {@code enableExecutionReports = true} makes the generated ShoppingCartScenarios register the
+ * execution reporter with {@code @ExtendWith}, which the concrete ShoppingCartTest that JUnit
+ * actually runs inherits.
  * <p>
  * What enriches the report beyond statuses and timings:
  * <ul>
@@ -30,7 +28,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * this package by convention.
  */
 @Gherkin2JUnit
-@Gherkin2JUnitOptions(descriptionAsAnnotation = true)
-@ExtendWith(SpecBinderReporter.class)
+@Gherkin2JUnitOptions(enableExecutionReports = true, descriptionAsAnnotation = true)
 public abstract class ShoppingCartFeature {
 }

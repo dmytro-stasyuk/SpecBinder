@@ -1,5 +1,6 @@
 package dev.specbinder.reporter.internal;
 
+import dev.specbinder.specreader.SpecFileSplitter;
 import dev.specbinder.specreader.SpecKeywords;
 import dev.specbinder.specreader.SpecParser;
 import dev.specbinder.specreader.SpecParser.ParsedSpec;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 /**
  * Loads the {@code .feature} (or {@code .specb}) file behind a SpecBinder-generated test
@@ -42,9 +44,9 @@ import java.util.logging.Logger;
  * each runtime {@code ScenarioNode} with its spec counterpart purely by position, then
  * use {@code @ScenarioHash} for integrity verification — no {@code @SourceLine} required.
  *
- * <p>If the resource can't be found or the file fails to parse, returns
- * {@link ParsedFeature#EMPTY} and logs at {@code WARNING} — report writing continues
- * without {@code text} or argument-type stamping.
+ * <p>A file holding several specs gives one {@link ParsedFeature} for each, in the file's order.
+ * If the resource can't be found or the file fails to parse, returns no specs and logs at
+ * {@code WARNING} — report writing continues without {@code text} or argument-type stamping.
  */
 public final class SourceFeatureReader {
 
@@ -139,32 +141,34 @@ public final class SourceFeatureReader {
     }
 
     /**
-     * Loads and parses the feature at {@code sourceFilePath} with the default options: English
+     * Loads and parses the spec file at {@code sourceFilePath} with the default options: English
      * keywords only, nothing stripped. See {@link #parse(String, SpecReadingOptions, ClassLoader)}.
      */
-    public static ParsedFeature parse(String sourceFilePath, ClassLoader classLoader) {
+    public static List<ParsedFeature> parse(String sourceFilePath, ClassLoader classLoader) {
         return parse(sourceFilePath, SpecReadingOptions.DEFAULTS, classLoader);
     }
 
     /**
-     * Loads and parses the feature at {@code sourceFilePath} (resolved via the given
-     * {@code classLoader}'s resource lookup) and returns a {@link ParsedFeature} mirroring
-     * its structure. The spec is read the way the annotation processor read it: with the
-     * keywords of its {@code # language:} header, or else with those of the languages of the
-     * given options, mixed freely, with their keyword synonyms on top, and with the text their strip
-     * patterns match removed.
-     * Returns {@link ParsedFeature#EMPTY} if the resource is missing or parsing fails.
+     * Loads and parses the spec file at {@code sourceFilePath} (resolved via the given
+     * {@code classLoader}'s resource lookup) and returns one {@link ParsedFeature} for each spec
+     * the file holds, in the file's order, each mirroring its spec's structure. The file is read
+     * the way the annotation processor read it: with the keywords of its {@code # language:}
+     * header, or else with those of the languages of the given options, mixed freely, with their
+     * keyword synonyms on top, with the text their strip patterns match removed, and split into
+     * one Gherkin document per spec. The specs, Rules and Scenarios a skip tag of the options marks are left
+     * out, since they generate no code.
+     * Returns an empty list if the resource is missing or any of its specs fails to parse.
      */
-    public static ParsedFeature parse(String sourceFilePath, SpecReadingOptions options,
-                                      ClassLoader classLoader) {
+    public static List<ParsedFeature> parse(String sourceFilePath, SpecReadingOptions options,
+                                            ClassLoader classLoader) {
         if (sourceFilePath == null || classLoader == null) {
-            return ParsedFeature.EMPTY;
+            return List.of();
         }
         InputStream stream = classLoader.getResourceAsStream(sourceFilePath);
         if (stream == null) {
             LOGGER.warning("SpecBinder reporter: feature file not on classpath, "
                     + "step text will be omitted: " + sourceFilePath);
-            return ParsedFeature.EMPTY;
+            return List.of();
         }
         try (InputStream in = stream) {
             String content = new String(in.readAllBytes(), StandardCharsets.UTF_8);
@@ -174,25 +178,67 @@ public final class SourceFeatureReader {
             if (textStripper.isEnabled()) {
                 content = textStripper.strip(content, keywords.stepKeywords());
             }
-            ParsedSpec parsedSpec = SpecParser.parse(sourceFilePath, content, keywords);
-            if (parsedSpec.firstParseError().isPresent()) {
-                LOGGER.warning("SpecBinder reporter: failed to parse feature for step-text stamping: "
-                        + sourceFilePath + " - " + parsedSpec.firstParseError().get().getMessage());
-                return ParsedFeature.EMPTY;
-            }
             boolean enableCompositeSteps = options.enableCompositeSteps();
-            return parsedSpec.feature()
-                    .map(feature -> buildModel(feature, enableCompositeSteps))
-                    .orElse(ParsedFeature.EMPTY);
+            String[] skipPatterns = options.skipGenerationForTags();
+            List<ParsedFeature> specs = new ArrayList<>();
+            for (String specContent : SpecFileSplitter.split(content, keywords.featureKeywords())) {
+                ParsedSpec parsedSpec = SpecParser.parse(sourceFilePath, specContent, keywords);
+                if (parsedSpec.firstParseError().isPresent()) {
+                    LOGGER.warning("SpecBinder reporter: failed to parse feature for step-text stamping: "
+                            + sourceFilePath + " - " + parsedSpec.firstParseError().get().getMessage());
+                    return List.of();
+                }
+                parsedSpec.feature()
+                        .filter(feature -> !carriesSkipTag(feature.getTags(), skipPatterns))
+                        .ifPresent(feature -> specs.add(buildModel(feature, enableCompositeSteps, skipPatterns)));
+            }
+            return Collections.unmodifiableList(specs);
         } catch (IOException | RuntimeException e) {
             LOGGER.log(Level.WARNING,
                     "SpecBinder reporter: failed to parse feature for step-text stamping: "
                             + sourceFilePath, e);
-            return ParsedFeature.EMPTY;
+            return List.of();
         }
     }
 
-    private static ParsedFeature buildModel(Feature feature, boolean enableCompositeSteps) {
+    /**
+     * Every scenario of {@code specs} in the order the generated test class declares them: each spec's own scenarios,
+     * then each of its Rules' scenarios, spec after spec.
+     */
+    public static List<ParsedScenario> scenariosInGenerationOrder(List<ParsedFeature> specs) {
+        List<ParsedScenario> scenarios = new ArrayList<>();
+        for (ParsedFeature spec : specs) {
+            scenarios.addAll(spec.scenarios());
+            for (ParsedRule rule : spec.rules()) {
+                scenarios.addAll(rule.scenarios());
+            }
+        }
+        return scenarios;
+    }
+
+    /**
+     * Whether one of {@code tags} is a skip tag: its name, without the {@code @}, matches one of {@code skipPatterns}
+     * in full, as the annotation processor matches it. The element it tags generates no code.
+     */
+    private static boolean carriesSkipTag(List<Tag> tags, String[] skipPatterns) {
+        if (tags == null || skipPatterns == null || skipPatterns.length == 0) {
+            return false;
+        }
+        for (Tag tag : tags) {
+            String name = tag.getName().trim();
+            if (name.startsWith("@")) {
+                name = name.substring(1);
+            }
+            for (String pattern : skipPatterns) {
+                if (Pattern.compile(pattern).matcher(name).matches()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static ParsedFeature buildModel(Feature feature, boolean enableCompositeSteps, String[] skipPatterns) {
         // Feature-level backgrounds apply to every scenario in the file (including those
         // inside Rules), and Rule-level backgrounds apply on top of them in outer→inner
         // order — matches BackgroundStepCollector on the annotation-processor side.
@@ -204,10 +250,15 @@ public final class SourceFeatureReader {
         List<ParsedScenario> featureScenarios = new ArrayList<>();
         List<ParsedRule> rules = new ArrayList<>();
         for (FeatureChild child : feature.getChildren()) {
-            child.getScenario().ifPresent(sc ->
-                    featureScenarios.add(buildScenario(sc, featureBackgroundSteps, List.of(), enableCompositeSteps)));
-            child.getRule().ifPresent(rule ->
-                    rules.add(buildRule(rule, featureBackgroundSteps, enableCompositeSteps)));
+            // a skip-tagged Scenario or Rule generates no code, so it is no part of the spec as the tests number it
+            child.getScenario()
+                    .filter(sc -> !carriesSkipTag(sc.getTags(), skipPatterns))
+                    .ifPresent(sc -> featureScenarios.add(
+                            buildScenario(sc, featureBackgroundSteps, List.of(), enableCompositeSteps)));
+            child.getRule()
+                    .filter(rule -> !carriesSkipTag(rule.getTags(), skipPatterns))
+                    .ifPresent(rule -> rules.add(
+                            buildRule(rule, featureBackgroundSteps, enableCompositeSteps, skipPatterns)));
         }
 
         return new ParsedFeature(
@@ -215,15 +266,17 @@ public final class SourceFeatureReader {
                 Collections.unmodifiableList(rules));
     }
 
-    private static ParsedRule buildRule(Rule rule, List<Step> featureBackgroundSteps, boolean enableCompositeSteps) {
+    private static ParsedRule buildRule(Rule rule, List<Step> featureBackgroundSteps, boolean enableCompositeSteps,
+                                        String[] skipPatterns) {
         List<Step> ruleBackgroundSteps = new ArrayList<>();
         for (RuleChild child : rule.getChildren()) {
             child.getBackground().ifPresent(bg -> ruleBackgroundSteps.addAll(bg.getSteps()));
         }
         List<ParsedScenario> scenarios = new ArrayList<>();
         for (RuleChild child : rule.getChildren()) {
-            child.getScenario().ifPresent(sc ->
-                    scenarios.add(buildScenario(
+            child.getScenario()
+                    .filter(sc -> !carriesSkipTag(sc.getTags(), skipPatterns))
+                    .ifPresent(sc -> scenarios.add(buildScenario(
                             sc, featureBackgroundSteps, ruleBackgroundSteps, enableCompositeSteps)));
         }
         return new ParsedRule(Collections.unmodifiableList(scenarios));

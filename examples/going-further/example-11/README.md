@@ -15,7 +15,7 @@ its own.
 - A sub-step taking its composite step's doc string — `"<$docString>"`
 - Composite steps in a `Scenario Outline`, where the Examples values reach the sub-steps too
 - A generated composite method overridden in the test class to check the action as a whole
-- `@ExtendWith(SpecBinderReporter.class)` recording each composite step's sub-steps in the execution report
+- `enableExecutionReports = true` recording each composite step's sub-steps in the execution report
 
 ## How a composite step is generated
 
@@ -83,8 +83,7 @@ protected void theCustomerChecksOut(Runnable subSteps) {
 
 ```java
 @Gherkin2JUnit
-@Gherkin2JUnitOptions(enableCompositeSteps = true)
-@ExtendWith(SpecBinderReporter.class)
+@Gherkin2JUnitOptions(enableCompositeSteps = true, enableExecutionReports = true)
 public abstract class CheckoutFeature {
 }
 ```
@@ -95,7 +94,7 @@ the `*` steps would be ordinary steps of their own, run after the step above the
 ## Class hierarchy
 
 ```
-CheckoutFeature.java          (marker, @Gherkin2JUnit + enableCompositeSteps = true + the reporter)
+CheckoutFeature.java          (marker, @Gherkin2JUnit + enableCompositeSteps + enableExecutionReports)
   └→ CheckoutScenarios.java   (generated, abstract — composite methods run their sub-steps)
       └→ CheckoutTest.java    (your concrete class, implements the steps and sub-steps — the class JUnit runs)
 ```
@@ -105,7 +104,7 @@ CheckoutFeature.java          (marker, @Gherkin2JUnit + enableCompositeSteps = t
 | File | Purpose |
 |------|---------|
 | `src/test/java/.../Checkout.specb` | The spec, with composite steps in its Background, Scenarios and Scenario Outline |
-| `src/test/java/.../CheckoutFeature.java` | Marker class turning on composite steps and the execution reporter |
+| `src/test/java/.../CheckoutFeature.java` | Marker class turning on composite steps and execution reports |
 | `src/test/java/.../CheckoutTest.java` | Concrete test implementing the steps and sub-steps, and overriding one composite method |
 | `src/main/java/.../Shop.java` | Tiny in-memory web shop; most actions need a particular page to be open, so sub-steps only work in the order the spec lists them |
 | `pom.xml` | Execution reporter dependency; enables test execution |

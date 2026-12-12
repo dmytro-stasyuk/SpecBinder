@@ -218,6 +218,14 @@ public class GeneratorOptions {
     private final boolean alwaysUseBigDecimal;
 
     /**
+     * If set to true, each generated class is annotated with {@code @ExtendWith(SpecBinderReporter.class)}, so
+     * running it writes an execution report. Default is {@code false}. The reporter class comes from the
+     * execution-reporter artifact, which the generator does not depend on: the generated code names it, and the
+     * user's test dependencies need to provide it.
+     */
+    private final boolean enableExecutionReports;
+
+    /**
      * Default options
      */
     public GeneratorOptions() {
@@ -251,6 +259,7 @@ public class GeneratorOptions {
         this.stripPatterns = new String[]{};
         this.stripBetweenPatterns = new StripBetweenPattern[]{};
         this.alwaysUseBigDecimal = false;
+        this.enableExecutionReports = false;
     }
 
     /**
@@ -286,6 +295,7 @@ public class GeneratorOptions {
      * @param stripPatterns see {@link #stripPatterns}
      * @param stripBetweenPatterns see {@link #stripBetweenPatterns}
      * @param alwaysUseBigDecimal see {@link #alwaysUseBigDecimal}
+     * @param enableExecutionReports see {@link #enableExecutionReports}
      */
     public GeneratorOptions(
             boolean shouldBeAbstract,
@@ -317,7 +327,8 @@ public class GeneratorOptions {
             boolean skipUnchangedSpecs,
             String[] stripPatterns,
             StripBetweenPattern[] stripBetweenPatterns,
-            boolean alwaysUseBigDecimal
+            boolean alwaysUseBigDecimal,
+            boolean enableExecutionReports
     ) {
         this.shouldBeAbstract = shouldBeAbstract;
         this.classSuffixIfConcrete = classSuffixIfConcrete;
@@ -351,6 +362,7 @@ public class GeneratorOptions {
         this.stripBetweenPatterns =
                 stripBetweenPatterns == null ? new StripBetweenPattern[]{} : stripBetweenPatterns;
         this.alwaysUseBigDecimal = alwaysUseBigDecimal;
+        this.enableExecutionReports = enableExecutionReports;
     }
 
 }

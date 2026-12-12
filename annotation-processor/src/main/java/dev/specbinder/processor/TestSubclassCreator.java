@@ -21,6 +21,7 @@ import io.cucumber.messages.types.*;
 import io.cucumber.messages.types.Tag;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.annotation.processing.Generated;
 import javax.annotation.processing.ProcessingEnvironment;
@@ -37,6 +38,9 @@ import static dev.specbinder.annotations.Gherkin2JUnitOptions.DATA_TABLE_PARAMET
  * Creates a JUnit test subclass for a given type element annotated with {@link Gherkin2JUnit}.
  */
 class TestSubclassCreator implements LoggingSupport, OptionsSupport {
+
+    /** The execution reporter the {@code enableExecutionReports} option registers on each generated class. */
+    private static final ClassName EXECUTION_REPORTER = ClassName.get("dev.specbinder.reporter", "SpecBinderReporter");
 
     private final ProcessingEnvironment processingEnv;
     private final GeneratorOptions options;
@@ -151,19 +155,21 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
         // Parse the feature file — one Feature per spec; a file holding several specs generates one nested
         // class per spec, so the single-spec `feature` is null in that case
         List<Feature> specs = featureFileParser.parseUsingPath(featureFilePathForParsing, options);
+        // the layout follows how many specs the file holds, whether or not a skip tag leaves some of them out
         boolean multiSpec = specs.size() > 1;
-        Feature feature = multiSpec ? null : specs.get(0);
 
-        // A Feature carrying a matching skip tag produces no generated class at all — return null so
-        // the caller skips writing (and name registration) entirely. Skip-tagged Rules/Scenarios still
-        // generate skipped stubs and are handled inside the feature processing below. In a file holding
-        // several specs, only a skip tag on every one of them skips the whole class.
+        // Everything below works from the part of each spec that generates code: a spec carrying a skip tag is left
+        // out, as are the skip-tagged Rules and Scenarios of the others, so numbering and empty-element checks count
+        // only what is generated. When every spec is skipped there is no generated class at all — return null so the
+        // caller skips writing (and name registration) entirely.
         List<Feature> generatedSpecs = specs.stream()
-                .filter(spec -> !TagUtils.shouldSkipElement(spec.getTags(), options.getSkipGenerationForTags()))
+                .filter(spec -> !SkipTagFilter.isSkipped(spec, options.getSkipGenerationForTags()))
+                .map(spec -> SkipTagFilter.generatedPartOf(spec, options.getSkipGenerationForTags()))
                 .toList();
         if (generatedSpecs.isEmpty()) {
             return null;
         }
+        Feature feature = multiSpec ? null : generatedSpecs.get(0);
 
         // Build the class
         TypeMirror asTypeMirror = annotatedClass.asType();
@@ -242,7 +248,7 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
             // Pass 2: Process feature and generate code
             FeatureProcessor featureProcessor = new FeatureProcessor(processingEnv, options, annotatedClass, dataTableCollector, enumImportCollector);
             if (multiSpec) {
-                featureProcessor.processSpecs(specs, classBuilder);
+                featureProcessor.processSpecs(generatedSpecs, classBuilder);
             } else {
                 featureProcessor.processFeature(feature, classBuilder);
             }
@@ -266,10 +272,8 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
 
         // Add class annotations
         List<Tag> featureTags = feature != null ? feature.getTags() : Collections.emptyList();
-        // A skip-tagged Feature has already returned null above, so any feature reaching here is generated in
-        // full. Skip-tagged Rules/Scenarios still emit stubs (nested classes / test methods), so they require
-        // the class-level order annotations.
-        // The nested classes of a file holding several specs need the class-level class order annotation.
+        // The feature here is the part of the spec that generates code, so its children are exactly the members the
+        // class holds. The nested classes of a file holding several specs need the class-level class order annotation.
         boolean hasRules = multiSpec || feature.getChildren().stream()
                 .anyMatch(child -> child.getRule().isPresent());
         boolean hasScenarios = feature != null && feature.getChildren().stream()
@@ -875,6 +879,19 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
             classBuilder.addAnnotation(AnnotationSpec
                     .builder(SourceTimestamp.class)
                     .addMember("value", "$L", inputsTimestamp)
+                    .build()
+            );
+        }
+
+        /*
+         * {@link ExtendWith} registering the execution reporter, which the test class extending this one inherits.
+         * The reporter lives in the execution-reporter artifact, which the generator doesn't depend on, so it is
+         * named rather than referenced; the user's test dependencies provide it.
+         */
+        if (options.isEnableExecutionReports()) {
+            classBuilder.addAnnotation(AnnotationSpec
+                    .builder(ExtendWith.class)
+                    .addMember("value", "$T.class", EXECUTION_REPORTER)
                     .build()
             );
         }

@@ -17,7 +17,7 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonPropertyOrder({
         "type", "id", "displayName", "description", "status", "scenarioHash", "tags",
-        "startedAt", "durationMs", "backgroundSteps", "steps", "totalDurationMs", "templateSteps", "examples"
+        "startedAt", "durationMs", "backgroundSteps", "steps", "totalDurationMs", "templateSteps", "examples", "error"
 })
 public class ScenarioNode {
 
@@ -54,8 +54,18 @@ public class ScenarioNode {
     private Long totalDurationMs;
     private List<StepReport> templateSteps;
     private List<ExampleReport> examples;
+    // the failure of a scenario that failed outside any of its steps, such as the placeholder test of an empty spec
+    private ErrorInfo error;
 
     public ScenarioNode() {
+    }
+
+    public ErrorInfo getError() {
+        return error;
+    }
+
+    public void setError(ErrorInfo error) {
+        this.error = error;
     }
 
     public static ScenarioNode scenario() {

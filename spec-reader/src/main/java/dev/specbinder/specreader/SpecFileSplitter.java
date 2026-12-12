@@ -1,6 +1,4 @@
-package dev.specbinder.processor.gherkin;
-
-import dev.specbinder.specreader.LanguageHeader;
+package dev.specbinder.specreader;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,8 +11,11 @@ import java.util.List;
  * blanked rather than removed, so line numbers reported by the parser still point into the original file. The
  * {@code # language:} header is kept in every document. Keyword lines inside doc strings do not start a new spec,
  * and the tag and comment lines directly above a keyword line belong to the spec that keyword starts.
+ * <p>
+ * The annotation processor generates one nested class per document; the execution reporter reads each document
+ * to tell which spec a result belongs to, so both read the file the same way.
  */
-final class SpecFileSplitter {
+public final class SpecFileSplitter {
 
     private SpecFileSplitter() {
     }
@@ -25,8 +26,9 @@ final class SpecFileSplitter {
      *
      * @param content         the content of the spec file
      * @param featureKeywords the Feature keywords the spec file is read with, a team's synonyms included
+     * @return the Gherkin documents, one per spec, in the order the specs appear in the file
      */
-    static List<String> split(String content, List<String> featureKeywords) {
+    public static List<String> split(String content, List<String> featureKeywords) {
 
         String[] lines = content.split("\n", -1);
 

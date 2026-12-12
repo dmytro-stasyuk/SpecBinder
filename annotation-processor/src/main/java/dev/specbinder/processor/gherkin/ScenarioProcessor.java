@@ -72,11 +72,11 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
     }
 
     MethodSpec.Builder processScenario(int scenarioNumber, Scenario scenario, TypeSpec.Builder classBuilder) {
-        return processScenario("", scenarioNumber, scenario, classBuilder, Map.of(), false);
+        return processScenario("", scenarioNumber, scenario, classBuilder, Map.of());
     }
 
     MethodSpec.Builder processScenario(String methodNamePrefix, int scenarioNumber, Scenario scenario, TypeSpec.Builder classBuilder,
-                                       Map<String, List<Class<?>>> preComputedStepTypes, boolean skipped) {
+                                       Map<String, List<Class<?>>> preComputedStepTypes) {
 
         List<MethodSpec> allMethodSpecs = classBuilder.methodSpecs;
 
@@ -236,23 +236,7 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
 
         DescriptionEmitter.emit(scenarioMethodBuilder, scenario.getDescription(), options);
 
-        if (skipped) {
-
-            // Skipped scenario: render the Gherkin steps as a single block comment (no call sites, no
-            // step methods) and end the body with a skip assumption.
-            if (!scenarioSteps.isEmpty()) {
-                scenarioMethodBuilder.addCode("/*");
-                for (int i = 0; i < scenarioSteps.size(); i++) {
-                    if (i > 0) {
-                        scenarioMethodBuilder.addCode("\n *");
-                    }
-                    StepProcessor.appendStepCommentLines(scenarioMethodBuilder, scenarioSteps.get(i), options);
-                }
-                scenarioMethodBuilder.addCode("\n */\n");
-            }
-            scenarioMethodBuilder.addStatement("$T.assumeTrue(false, \"Scenario skipped by tag\")", Assumptions.class);
-
-        } else if (scenarioSteps.isEmpty()) {
+        if (scenarioSteps.isEmpty()) {
 
             if ("ABORT".equals(options.getEmptyScenarioBehavior())) {
                 scenarioMethodBuilder.addStatement("$T.assumeTrue(false, \"Scenario has no steps\")", Assumptions.class);

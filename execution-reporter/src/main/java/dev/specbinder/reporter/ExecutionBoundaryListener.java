@@ -1,29 +1,34 @@
 package dev.specbinder.reporter;
 
 /**
- * SPI for observing SpecBinder execution boundaries — feature, rule, scenario, and step —
- * as they happen at runtime, in strict nesting order.
+ * SPI for observing SpecBinder execution boundaries — the run of a spec file, each spec in it,
+ * rule, scenario, and step — as they happen at runtime, in strict nesting order.
  * <p>
  * {@link SpecBinderReporter} already brackets every level while it captures its JSON report:
- * feature via {@code beforeAll}/{@code afterAll}, rule via each {@code @Nested} class's
- * {@code beforeAll}/{@code afterAll}, scenario via {@code beforeEach}/{@code afterEach}, and
- * step via its ByteBuddy interception hooks. Implementations registered through
+ * the spec test — one test class's run of a spec file — via the test class's
+ * {@code beforeAll}/{@code afterAll}; each spec via the class it was generated into (the test
+ * class itself for a file holding one spec, a {@code @Nested} class of it for each spec of a file
+ * holding several); rule via each Rule's {@code @Nested} class; scenario via
+ * {@code beforeEach}/{@code afterEach}; and step via its ByteBuddy interception hooks.
+ * Implementations registered through
  * {@link SpecBinderReporter#addBoundaryListener(ExecutionBoundaryListener)} receive those
  * boundaries without the reporter taking on any dependency of its own — the intended consumer
  * is an external adapter (e.g. one that maps boundaries onto Playwright's
  * {@code tracing.group()} / {@code tracing.groupEnd()} so a captured trace timeline reads
- * like the feature file).
+ * like the spec file).
  * <p>
  * <strong>Ordering &amp; nesting.</strong> For a given run the callbacks fire in strict
  * last-in-first-out order, so an implementation can safely maintain a group/frame stack:
  * <pre>
- *   featureStarted
- *     ruleStarted                 (only for scenarios under a Gherkin Rule)
- *       scenarioStarted
- *         stepStarted / stepFinished   (background steps first, then scenario steps)
- *       scenarioFinished
- *     ruleFinished
- *   featureFinished
+ *   specTestStarted
+ *     specStarted                   (once for each spec of the file, a file holding one spec included)
+ *       ruleStarted                 (only for scenarios under a Gherkin Rule)
+ *         scenarioStarted
+ *           stepStarted / stepFinished   (background steps first, then scenario steps)
+ *         scenarioFinished
+ *       ruleFinished
+ *     specFinished
+ *   specTestFinished
  * </pre>
  * Every {@code *Started} is paired with exactly one {@code *Finished}, including when a step,
  * scenario, or rule fails or is aborted — so a stack of open groups always unwinds cleanly.
@@ -32,8 +37,8 @@ package dev.specbinder.reporter;
  * does not serialize them across threads, so an implementation shared by tests that run in
  * parallel must key any per-run state (such as the target browser context) by thread or by
  * the run it belongs to. The step callbacks are static-hook driven and carry no owning
- * feature/rule/scenario identity; an implementation that needs it should track it from the
- * enclosing {@code scenarioStarted}/{@code ruleStarted} events.
+ * spec/rule/scenario identity; an implementation that needs it should track it from the
+ * enclosing {@code scenarioStarted}/{@code ruleStarted}/{@code specStarted} events.
  * <p>
  * All methods are {@code default} no-ops so implementations override only what they need.
  * A listener that throws is logged and skipped by the reporter; it never fails the test run
@@ -52,12 +57,20 @@ public interface ExecutionBoundaryListener {
      */
     String PLAYWRIGHT_TRACE_ENTRY_KEY = "specbinder.playwright.trace";
 
-    /** A feature (one SpecBinder test class) began executing. */
-    default void featureStarted(FeatureBoundary feature) {
+    /** A test class began its run of a spec file. */
+    default void specTestStarted(SpecTestBoundary specTest) {
     }
 
-    /** A feature finished executing (fires once, from the outer class only). */
-    default void featureFinished(FeatureBoundary feature) {
+    /** A test class finished its run of a spec file. */
+    default void specTestFinished(SpecTestBoundary specTest) {
+    }
+
+    /** A spec of the file — a Feature, or one of its synonyms such as Ability — began executing. */
+    default void specStarted(SpecBoundary spec) {
+    }
+
+    /** A spec of the file finished executing. */
+    default void specFinished(SpecBoundary spec) {
     }
 
     /** A Gherkin Rule (a {@code @Nested} class) began executing. */
@@ -88,12 +101,23 @@ public interface ExecutionBoundaryListener {
     }
 
     /**
-     * Feature-boundary payload.
+     * Spec-test payload: one test class's run of a spec file.
      *
-     * @param displayName    the Gherkin Feature title
+     * @param testClass      the test class JUnit ran
      * @param sourceFilePath the spec file path recorded on the generated class
      */
-    record FeatureBoundary(String displayName, String sourceFilePath) {
+    record SpecTestBoundary(Class<?> testClass, String sourceFilePath) {
+    }
+
+    /**
+     * Spec-boundary payload.
+     *
+     * @param id          the spec's id, as its entry in the JSON report has it: the test class for a file holding
+     *                    one spec, the class the spec was generated into for a file holding several
+     *                    (e.g. {@code pkg.OrdersTest$Ability_2})
+     * @param displayName the spec's title, its keyword included (e.g. {@code "Ability: Refunds"})
+     */
+    record SpecBoundary(String id, String displayName) {
     }
 
     /**

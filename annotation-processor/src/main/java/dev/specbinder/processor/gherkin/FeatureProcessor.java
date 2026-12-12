@@ -72,15 +72,10 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
     /**
      * Processes a Gherkin feature and generates JUnit test methods for its children. A feature with no Scenarios or
      * Rules gets a placeholder test instead, set by the emptySpecBehavior option.
-     * @param feature the Gherkin feature to process
+     * @param feature the part of the spec that generates code — its skip-tagged Rules and Scenarios left out
      * @param classBuilder the TypeSpec.Builder for the class being generated
      */
     public void processFeature(Feature feature, TypeSpec.Builder classBuilder) {
-
-        // Skip all children if the Feature itself has a matching skip tag
-        if (TagUtils.shouldSkipElement(feature.getTags(), options.getSkipGenerationForTags())) {
-            return;
-        }
 
         // Pre-scan all steps to compute widened parameter types across all occurrences
         Map<String, List<Class<?>>> preComputedStepTypes = preComputeStepParameterTypes(List.of(feature));
@@ -96,27 +91,21 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
 
     /**
      * Processes the specs of a spec file holding several of them. Each spec becomes a nested class named after its
-     * keyword and its position in the file (e.g. {@code Business_Need_2}), while the step methods of all specs are
-     * shared on the generated class. A spec carrying a matching skip tag produces no nested class, and the other
-     * specs keep their position numbers.
+     * keyword and its position among the specs that generate code (e.g. {@code Business_Need_2}), while the step
+     * methods of all specs are shared on the generated class. A spec carrying a skip tag is not among them, so it
+     * produces no nested class and the specs after it are numbered as if it weren't in the file.
      *
-     * @param specs        the specs of the file, in file order
+     * @param specs        the part of each spec that generates code, in file order — skip-tagged specs, Rules and
+     *                     Scenarios left out
      * @param classBuilder the TypeSpec.Builder for the class being generated
      */
     public void processSpecs(List<Feature> specs, TypeSpec.Builder classBuilder) {
 
-        List<Feature> generatedSpecs = specs.stream()
-                .filter(spec -> !TagUtils.shouldSkipElement(spec.getTags(), options.getSkipGenerationForTags()))
-                .toList();
-
         // Step methods are shared by all specs, so parameter types are widened across all of them
-        Map<String, List<Class<?>>> preComputedStepTypes = preComputeStepParameterTypes(generatedSpecs);
+        Map<String, List<Class<?>>> preComputedStepTypes = preComputeStepParameterTypes(specs);
 
         for (int i = 0; i < specs.size(); i++) {
             Feature spec = specs.get(i);
-            if (!generatedSpecs.contains(spec)) {
-                continue;
-            }
             int specNumber = i + 1;
             String keyword = spec.getKeyword().trim();
             String specClassName = SpecNamingUtils.toIdentifier(keyword) + "_" + specNumber;
@@ -180,19 +169,17 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
             else if (child.getRule().isPresent()) {
 
                 Rule rule = child.getRule().get();
-                boolean ruleSkipped = TagUtils.shouldSkipElement(rule.getTags(), options.getSkipGenerationForTags());
                 featureRuleCount++;
                 RuleProcessor ruleProcessor = new RuleProcessor(processingEnv, options, baseType, dataTableCollector, enumImportCollector);
                 ruleProcessor.processRule(featureRuleCount, rule, classBuilder, targetClassBuilder, classNamePrefix,
-                        methodNamePrefix, preComputedStepTypes, featureBackgroundSteps, ruleSkipped);
+                        methodNamePrefix, preComputedStepTypes, featureBackgroundSteps);
             }
             else if (child.getScenario().isPresent()) {
 
                 Scenario scenario = child.getScenario().get();
-                boolean scenarioSkipped = TagUtils.shouldSkipElement(scenario.getTags(), options.getSkipGenerationForTags());
                 featureScenarioCount++;
                 ScenarioProcessor scenarioProcessor = new ScenarioProcessor(processingEnv, options, baseType, dataTableCollector, enumImportCollector, featureBackgroundSteps);
-                MethodSpec.Builder scenarioMethodBuilder = scenarioProcessor.processScenario(methodNamePrefix, featureScenarioCount, scenario, classBuilder, preComputedStepTypes, scenarioSkipped);
+                MethodSpec.Builder scenarioMethodBuilder = scenarioProcessor.processScenario(methodNamePrefix, featureScenarioCount, scenario, classBuilder, preComputedStepTypes);
 
                 MethodSpec scenarioMethod = scenarioMethodBuilder.build();
                 targetClassBuilder.addMethod(scenarioMethod);

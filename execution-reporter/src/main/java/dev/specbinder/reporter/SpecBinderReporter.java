@@ -6,7 +6,10 @@ import dev.specbinder.annotations.output.ScenarioHash;
 import dev.specbinder.annotations.output.SourceFilePath;
 import dev.specbinder.annotations.output.composite.TriConsumer;
 import dev.specbinder.reporter.internal.*;
-import dev.specbinder.reporter.internal.SourceFeatureReader.*;
+import dev.specbinder.reporter.internal.SourceFeatureReader.ParsedFeature;
+import dev.specbinder.reporter.internal.SourceFeatureReader.ParsedScenario;
+import dev.specbinder.reporter.internal.SourceFeatureReader.ParsedSubStep;
+import dev.specbinder.reporter.internal.SourceFeatureReader.StepBlockArgument;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.TestReporter;
@@ -34,10 +37,12 @@ import java.util.regex.Pattern;
  * test classes — feature, rule, scenario, and per-step — and writes one JSON file per
  * feature under the project's build output directory.
  * <p>
- * Activate by placing {@code @ExtendWith(SpecBinderReporter.class)} on the marker
- * class consumed by {@code @Gherkin2JUnit}. Because {@code @ExtendWith} is meta-
- * annotated {@code @Inherited}, the extension fires automatically for every concrete
- * subclass JUnit discovers.
+ * Activate by setting {@code enableExecutionReports = true} in the marker class's
+ * {@code @Gherkin2JUnitOptions}: each generated class then carries
+ * {@code @ExtendWith(SpecBinderReporter.class)}, and because {@code @ExtendWith} is
+ * meta-annotated {@code @Inherited}, the extension fires for every concrete subclass
+ * JUnit discovers. Registering the extension by hand still writes reports, but the
+ * SpecBinder IntelliJ plugin shows a spec's report only when the option registered it.
  * <p>
  * {@link TestReporter#publishEntry} calls made inside step bodies are routed into the
  * owning step's report through a dedicated {@code TestExecutionListener} auto-registered
@@ -65,6 +70,7 @@ public class SpecBinderReporter implements
     private static final String KEY_SOURCE_FILE_PATH = "sourceFilePath";
     private static final String KEY_FEATURE_START_NANOS = "featureStartNanos";
     private static final String KEY_REPORT_DIR = "reportDir";
+    private static final String KEY_SPEC_REPORT = "specReport";
     private static final String KEY_RULE_REPORT = "ruleReport";
     private static final String KEY_OUTLINE_NODE = "outlineNode";
     private static final String KEY_PARSED_INDEX = "parsedIndex";
@@ -198,15 +204,28 @@ public class SpecBinderReporter implements
             if (featureReport == null) {
                 return;
             }
+            StepCallSiteScanner.Plan plan = StepCallSiteScanner.scan(testClass);
+            store.put(KEY_PLAN, plan);
+
+            if (isSpecClass(testClass)) {
+                SpecReport spec = new SpecReport();
+                spec.setId(reportFqn(testClass, featureReport.getTestClass()));
+                spec.setDisplayName(displayNameOf(testClass));
+                spec.setDescription(readDescription(testClass));
+                featureReport.getSpecs().add(spec);
+                store.put(KEY_SPEC_REPORT, spec);
+
+                ExecutionBoundaryListener.SpecBoundary specBoundary = specBoundaryOf(spec);
+                fireBoundary(l -> l.specStarted(specBoundary));
+                return;
+            }
+
             RuleReport rule = new RuleReport();
             rule.setId(reportFqn(testClass, featureReport.getTestClass()));
             rule.setDisplayName(displayNameOf(testClass));
             rule.setDescription(readDescription(testClass));
-            featureReport.getRules().add(rule);
+            specOf(context, featureReport).getRules().add(rule);
             store.put(KEY_RULE_REPORT, rule);
-
-            StepCallSiteScanner.Plan plan = StepCallSiteScanner.scan(testClass);
-            store.put(KEY_PLAN, plan);
 
             String ruleName = rule.getDisplayName();
             fireBoundary(l -> l.ruleStarted(new ExecutionBoundaryListener.RuleBoundary(ruleName)));
@@ -217,16 +236,26 @@ public class SpecBinderReporter implements
         FeatureReport report = new FeatureReport();
         report.setSourceFilePath(sourceFilePath.get());
         report.setTestClass(testClass.getName());
-        report.setDisplayName(featureDisplayNameOf(testClass));
-        report.setDescription(readDescription(testClass));
         report.setExecutedAt(Instant.now());
         store.put(KEY_FEATURE_REPORT, report);
         store.put(KEY_SOURCE_FILE_PATH, sourceFilePath.get());
         store.put(KEY_FEATURE_START_NANOS, System.nanoTime());
 
-        String featureName = report.getDisplayName();
-        String featurePath = report.getSourceFilePath();
-        fireBoundary(l -> l.featureStarted(new ExecutionBoundaryListener.FeatureBoundary(featureName, featurePath)));
+        ExecutionBoundaryListener.SpecTestBoundary specTest =
+                new ExecutionBoundaryListener.SpecTestBoundary(testClass, report.getSourceFilePath());
+        fireBoundary(l -> l.specTestStarted(specTest));
+
+        // A file holding one spec is that spec; a file holding several gets an entry for each as its class begins.
+        if (!holdsSeveralSpecs(testClass)) {
+            SpecReport spec = new SpecReport();
+            spec.setId(testClass.getName());
+            spec.setDisplayName(featureDisplayNameOf(testClass));
+            spec.setDescription(readDescription(testClass));
+            report.getSpecs().add(spec);
+            store.put(KEY_SPEC_REPORT, spec);
+            ExecutionBoundaryListener.SpecBoundary specBoundary = specBoundaryOf(spec);
+            fireBoundary(l -> l.specStarted(specBoundary));
+        }
 
         StepCallSiteScanner.Plan plan = StepCallSiteScanner.scan(testClass);
         store.put(KEY_PLAN, plan);
@@ -300,7 +329,7 @@ public class SpecBinderReporter implements
      */
     private static Class<?> buildInstrumentedClass(Class<?> testClass) {
         Set<String> allStepNames = new LinkedHashSet<>(StepCallSiteScanner.scan(testClass).stepMethodNames());
-        for (Class<?> nested : nestedTestClassesOf(testClass)) {
+        for (Class<?> nested : allNestedTestClassesOf(testClass)) {
             allStepNames.addAll(StepCallSiteScanner.scan(nested).stepMethodNames());
         }
         return InstrumentedClassFactory.instrumentedSubclassOf(testClass, allStepNames);
@@ -418,7 +447,7 @@ public class SpecBinderReporter implements
             return null;
         }
         Class<?> testClass = context.getRequiredTestClass();
-        ParsedFeature parsed = SourceFeatureReader.parse(
+        List<ParsedFeature> parsed = SourceFeatureReader.parse(
                 sourceFilePath, SpecReadingOptions.of(testClass), testClass.getClassLoader());
         ParsedIndex index = ParsedIndex.of(parsed);
         store.put(KEY_PARSED_INDEX, index);
@@ -495,8 +524,25 @@ public class SpecBinderReporter implements
             node.setBackgroundSteps(backgroundSteps);
         }
         node.setSteps(scenarioSteps);
+        // A scenario that failed or was aborted outside any of its steps — the placeholder test of an empty spec,
+        // Rule or Scenario, an abort in a @BeforeEach — records why as its own error; one that stopped in a step
+        // leaves it on that step's entry.
+        Throwable failure = scenarioError != null ? scenarioError : context.getExecutionException().orElse(null);
+        if (failure != null && !failedInAStep(backgroundSteps) && !failedInAStep(scenarioSteps)) {
+            node.setError(ErrorInfo.from(failure));
+        }
         attachScenario(context, node, featureReport);
         featureReport.getSummary().increment(status);
+    }
+
+    /** Whether a step of {@code steps} failed or was aborted, so the scenario's failure is already on that step. */
+    private static boolean failedInAStep(List<StepReport> steps) {
+        for (StepReport step : steps) {
+            if (step.getStatus() == Status.FAILED || step.getStatus() == Status.ABORTED) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- Exception handlers: record scenario-level throwable, then rethrow ----
@@ -549,10 +595,17 @@ public class SpecBinderReporter implements
         // N times for a feature with N-1 @Nested Rules, and argument-envelope wrapping
         // accumulates (each pass wraps the previously wrapped entries again).
         if (context.getTestClass().filter(SpecBinderReporter::isNestedRule).isPresent()) {
-            RuleReport rule = context.getStore(NAMESPACE).get(KEY_RULE_REPORT, RuleReport.class);
+            // Store#get walks parent stores: a Rule's context sees its spec too, so the Rule is asked for first,
+            // and a spec is asked for only from the class it was generated into.
+            ExtensionContext.Store nestedStore = context.getStore(NAMESPACE);
+            RuleReport rule = nestedStore.get(KEY_RULE_REPORT, RuleReport.class);
+            SpecReport spec = nestedStore.get(KEY_SPEC_REPORT, SpecReport.class);
             if (rule != null) {
                 String ruleName = rule.getDisplayName();
                 fireBoundary(l -> l.ruleFinished(new ExecutionBoundaryListener.RuleBoundary(ruleName)));
+            } else if (spec != null && isSpecClass(context.getRequiredTestClass())) {
+                ExecutionBoundaryListener.SpecBoundary specBoundary = specBoundaryOf(spec);
+                fireBoundary(l -> l.specFinished(specBoundary));
             }
             return;
         }
@@ -569,11 +622,17 @@ public class SpecBinderReporter implements
         finalizeOutlineNodes(featureReport);
         stampStepTexts(featureReport, context.getRequiredTestClass());
 
-        // Fire feature-finished before the disk-write early return so it always pairs with the
-        // feature-started emitted in beforeAll, regardless of whether a report directory resolved.
-        String featureName = featureReport.getDisplayName();
-        String featurePath = featureReport.getSourceFilePath();
-        fireBoundary(l -> l.featureFinished(new ExecutionBoundaryListener.FeatureBoundary(featureName, featurePath)));
+        // Fire the closing boundaries before the disk-write early return so they always pair with
+        // those emitted in beforeAll, regardless of whether a report directory resolved. A file
+        // holding one spec closes its spec here; each spec of a file holding several closed with its class.
+        SpecReport onlySpec = store.get(KEY_SPEC_REPORT, SpecReport.class);
+        if (onlySpec != null) {
+            ExecutionBoundaryListener.SpecBoundary specBoundary = specBoundaryOf(onlySpec);
+            fireBoundary(l -> l.specFinished(specBoundary));
+        }
+        ExecutionBoundaryListener.SpecTestBoundary specTest = new ExecutionBoundaryListener.SpecTestBoundary(
+                context.getRequiredTestClass(), featureReport.getSourceFilePath());
+        fireBoundary(l -> l.specTestFinished(specTest));
 
         Path reportDir = store.get(KEY_REPORT_DIR, Path.class);
         if (reportDir == null) {
@@ -688,7 +747,7 @@ public class SpecBinderReporter implements
     }
 
     private static void attachScenario(ExtensionContext context, ScenarioNode node, FeatureReport featureReport) {
-        // Walk up parents looking for a RuleReport. If none, attach at feature root.
+        // Walk up parents looking for the Rule the scenario sits in, else the spec it sits directly under.
         ExtensionContext ctx = context.getParent().orElse(null);
         while (ctx != null) {
             RuleReport rule = ctx.getStore(NAMESPACE).get(KEY_RULE_REPORT, RuleReport.class);
@@ -696,27 +755,53 @@ public class SpecBinderReporter implements
                 rule.getScenarios().add(node);
                 return;
             }
-            FeatureReport report = ctx.getStore(NAMESPACE).get(KEY_FEATURE_REPORT, FeatureReport.class);
-            if (report != null) {
-                report.getScenarios().add(node);
+            SpecReport spec = ctx.getStore(NAMESPACE).get(KEY_SPEC_REPORT, SpecReport.class);
+            if (spec != null) {
+                spec.getScenarios().add(node);
                 return;
             }
             ctx = ctx.getParent().orElse(null);
         }
-        featureReport.getScenarios().add(node);
+        specOf(context, featureReport).getScenarios().add(node);
+    }
+
+    /**
+     * The spec {@code context} runs under: the nearest one an enclosing class began, or else the report's first, made
+     * for the test class when there is none yet.
+     */
+    private static SpecReport specOf(ExtensionContext context, FeatureReport featureReport) {
+        SpecReport spec = context.getStore(NAMESPACE).get(KEY_SPEC_REPORT, SpecReport.class);
+        if (spec != null) {
+            return spec;
+        }
+        if (featureReport.getSpecs().isEmpty()) {
+            SpecReport made = new SpecReport();
+            made.setId(featureReport.getTestClass());
+            featureReport.getSpecs().add(made);
+        }
+        return featureReport.getSpecs().get(0);
+    }
+
+    private static ExecutionBoundaryListener.SpecBoundary specBoundaryOf(SpecReport spec) {
+        return new ExecutionBoundaryListener.SpecBoundary(spec.getId(), spec.getDisplayName());
+    }
+
+    /** Every scenario of the report: each spec's own, then each of its Rules', spec after spec. */
+    static List<ScenarioNode> allScenarios(FeatureReport report) {
+        List<ScenarioNode> all = new ArrayList<>();
+        for (SpecReport spec : report.getSpecs()) {
+            all.addAll(spec.getScenarios() == null ? List.of() : spec.getScenarios());
+            for (RuleReport rule : spec.getRules() == null ? List.<RuleReport>of() : spec.getRules()) {
+                all.addAll(rule.getScenarios() == null ? List.of() : rule.getScenarios());
+            }
+        }
+        return all;
     }
 
     private static void finalizeOutlineNodes(FeatureReport report) {
-        for (ScenarioNode node : report.getScenarios()) {
+        for (ScenarioNode node : allScenarios(report)) {
             if (node.getType() == ScenarioNode.Kind.SCENARIO_OUTLINE) {
                 rollupOutline(node);
-            }
-        }
-        for (RuleReport rule : report.getRules()) {
-            for (ScenarioNode node : rule.getScenarios()) {
-                if (node.getType() == ScenarioNode.Kind.SCENARIO_OUTLINE) {
-                    rollupOutline(node);
-                }
             }
         }
     }
@@ -774,12 +859,9 @@ public class SpecBinderReporter implements
      * {@code @JsonInclude(NON_NULL)}.
      */
     private static void stampStepTexts(FeatureReport report, Class<?> testClass) {
-        ParsedFeature parsed = SourceFeatureReader.parse(report.getSourceFilePath(),
-                SpecReadingOptions.of(testClass), testClass.getClassLoader());
-        List<ParsedScenario> parsedFlat = new ArrayList<>(parsed.scenarios());
-        for (ParsedRule rule : parsed.rules()) {
-            parsedFlat.addAll(rule.scenarios());
-        }
+        List<ParsedScenario> parsedFlat = SourceFeatureReader.scenariosInGenerationOrder(
+                SourceFeatureReader.parse(report.getSourceFilePath(),
+                        SpecReadingOptions.of(testClass), testClass.getClassLoader()));
         if (parsedFlat.isEmpty()) {
             return;
         }
@@ -791,10 +873,7 @@ public class SpecBinderReporter implements
             parsedHashes.add(ScenarioHasher.hash(p.canonicalSteps()));
         }
 
-        List<ScenarioNode> runtimeFlat = new ArrayList<>(report.getScenarios());
-        for (RuleReport rule : report.getRules()) {
-            runtimeFlat.addAll(rule.getScenarios());
-        }
+        List<ScenarioNode> runtimeFlat = allScenarios(report);
 
         for (int i = 0; i < runtimeFlat.size(); i++) {
             ScenarioNode node = runtimeFlat.get(i);
@@ -1226,17 +1305,59 @@ public class SpecBinderReporter implements
         return testClass.isAnnotationPresent(Nested.class);
     }
 
-    private static List<Class<?>> nestedTestClassesOf(Class<?> outer) {
-        // Walk the superclass chain so that @Nested rule classes declared on a
-        // SpecBinder abstract intermediate are picked up when the runtime test class
-        // is the user-written concrete subclass. Stops at Object and JDK
-        // infrastructure packages — those can't declare SpecBinder rule classes.
+    /**
+     * Whether the spec file behind {@code testClass} holds several specs. The generator then leaves the
+     * {@link DisplayName} off the class it generates — no one spec names the file — and generates each spec into a
+     * {@code @Nested} class of its own; a file holding one spec gets that spec's {@code @DisplayName} on the class.
+     */
+    static boolean holdsSeveralSpecs(Class<?> testClass) {
+        Class<?> generated = generatedClassOf(testClass);
+        if (generated == null || generated.isAnnotationPresent(DisplayName.class)) {
+            return false;
+        }
+        for (Class<?> declared : generated.getDeclaredClasses()) {
+            if (declared.isAnnotationPresent(Nested.class)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether {@code nested} is the class a spec of a file holding several specs was generated into: a
+     * {@code @Nested} class declared directly on the generated class of such a file.
+     */
+    static boolean isSpecClass(Class<?> nested) {
+        Class<?> enclosing = nested.getEnclosingClass();
+        return nested.isAnnotationPresent(Nested.class) && enclosing != null
+                && enclosing.isAnnotationPresent(SourceFilePath.class)
+                && holdsSeveralSpecs(enclosing);
+    }
+
+    /** The class SpecBinder generated, the first carrying {@link SourceFilePath} up the superclass chain. */
+    private static Class<?> generatedClassOf(Class<?> testClass) {
+        for (Class<?> cls = testClass; cls != null && !isInfrastructureClass(cls); cls = cls.getSuperclass()) {
+            if (cls.isAnnotationPresent(SourceFilePath.class)) {
+                return cls;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Every {@code @Nested} class below {@code outer}, however deep: a spec's class, and the Rules nested in it.
+     * Walks the superclass chain so that classes declared on a SpecBinder abstract intermediate are picked up when
+     * the runtime test class is the user-written concrete subclass. Stops at Object and JDK infrastructure packages
+     * — those can't declare SpecBinder classes.
+     */
+    private static List<Class<?>> allNestedTestClassesOf(Class<?> outer) {
         List<Class<?>> nested = new ArrayList<>();
         Class<?> cls = outer;
         while (cls != null && !isInfrastructureClass(cls)) {
             for (Class<?> declared : cls.getDeclaredClasses()) {
                 if (declared.isAnnotationPresent(Nested.class)) {
                     nested.add(declared);
+                    nested.addAll(allNestedTestClassesOf(declared));
                 }
             }
             cls = cls.getSuperclass();
@@ -1397,11 +1518,8 @@ public class SpecBinderReporter implements
      */
     private record ParsedIndex(List<ParsedScenario> scenarios, List<String> hashes) {
 
-        static ParsedIndex of(ParsedFeature parsed) {
-            List<ParsedScenario> flat = new ArrayList<>(parsed.scenarios());
-            for (ParsedRule rule : parsed.rules()) {
-                flat.addAll(rule.scenarios());
-            }
+        static ParsedIndex of(List<ParsedFeature> parsed) {
+            List<ParsedScenario> flat = SourceFeatureReader.scenariosInGenerationOrder(parsed);
             List<String> hashes = new ArrayList<>(flat.size());
             for (ParsedScenario scenario : flat) {
                 hashes.add(ScenarioHasher.hash(scenario.canonicalSteps()));

@@ -13,8 +13,7 @@ same records either way.
   word; a column that a table leaves out is `null` in that table's records
 - `Examples` placeholders in the value cells of a vertical table, in a `Scenario Outline`
 - A composite step's sub-steps reading the values of its vertical table by name — `"<$street>"`, `"<$city>"`
-- `@ExtendWith(SpecBinderReporter.class)` recording each vertical table with the same data as the table written
-  normally
+- `enableExecutionReports = true` recording each vertical table with the same data as the table written normally
 
 No option turns vertical tables on: a table whose first row opens with `!` is read vertically wherever it is written.
 
@@ -128,8 +127,7 @@ $p1MovesToANewAddress("alice.martin@example.com",
 
 ```java
 @Gherkin2JUnit
-@Gherkin2JUnitOptions(enableCompositeSteps = true)
-@ExtendWith(SpecBinderReporter.class)
+@Gherkin2JUnitOptions(enableCompositeSteps = true, enableExecutionReports = true)
 public abstract class CustomerRecordsFeature {
 }
 ```
@@ -140,7 +138,7 @@ only for the "A customer moves house" scenario.
 ## Class hierarchy
 
 ```
-CustomerRecordsFeature.java          (marker, @Gherkin2JUnit + enableCompositeSteps = true + the reporter)
+CustomerRecordsFeature.java          (marker, @Gherkin2JUnit + enableCompositeSteps + enableExecutionReports)
   └→ CustomerRecordsScenarios.java   (generated, abstract — one step method per step, as for normal tables)
       └→ CustomerRecordsTest.java    (your concrete class, implements the steps — the class JUnit runs)
 ```
@@ -150,7 +148,7 @@ CustomerRecordsFeature.java          (marker, @Gherkin2JUnit + enableCompositeSt
 | File | Purpose |
 |------|---------|
 | `src/test/java/.../CustomerRecords.specb` | The spec, with vertical tables in its Background, a Scenario, the Scenario Outline and a composite step |
-| `src/test/java/.../CustomerRecordsFeature.java` | Marker class turning on composite steps and the execution reporter |
+| `src/test/java/.../CustomerRecordsFeature.java` | Marker class turning on composite steps and execution reports |
 | `src/test/java/.../CustomerRecordsTest.java` | Concrete test implementing the steps against `CustomerRecords` |
 | `src/main/java/.../CustomerRecords.java` | Tiny in-memory customer records, with a sign-up and a change of address form |
 | `pom.xml` | Execution reporter dependency; enables test execution |
