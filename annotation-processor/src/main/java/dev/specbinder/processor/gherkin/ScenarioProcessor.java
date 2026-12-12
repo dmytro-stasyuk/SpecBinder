@@ -160,7 +160,26 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
                     }
                 }
 
-                scenarioMethodBuilder.addParameter(parameterType, methodParameterName);
+                ParameterConversionUtils.EnumFactoryConversion factoryConversion =
+                        inferredTypes.enumFactoryConversions.get(i);
+                if (factoryConversion != null) {
+                    // JUnit converts text to an enum only by the constant's exact name: the test takes the column
+                    // as text and converts it with the enum's factory method, under the column's own name, which
+                    // the steps use
+                    String textParameterName =
+                            ParameterNamingUtils.toMethodParameterName(scenarioParameterName + " text");
+                    scenarioMethodBuilder.addParameter(String.class, textParameterName);
+                    if (factoryConversion.hasEmptyValues()) {
+                        scenarioMethodBuilder.addStatement("$T $N = $N == null ? null : $T.$N($N)", parameterType,
+                                methodParameterName, textParameterName, parameterType,
+                                factoryConversion.factoryMethodName(), textParameterName);
+                    } else {
+                        scenarioMethodBuilder.addStatement("$T $N = $T.$N($N)", parameterType, methodParameterName,
+                                parameterType, factoryConversion.factoryMethodName(), textParameterName);
+                    }
+                } else {
+                    scenarioMethodBuilder.addParameter(parameterType, methodParameterName);
+                }
 
                 // For scenarioParameterTypes, use String.class as a placeholder for enums
                 // The actual enum type checking will happen via hasCompatibleBaseMethod() using TypeMirror

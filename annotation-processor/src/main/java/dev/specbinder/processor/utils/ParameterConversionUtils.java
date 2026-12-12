@@ -568,6 +568,11 @@ public class ParameterConversionUtils {
          * Enum type mirrors for enum columns.
          */
         public final Map<Integer, TypeMirror> enumTypes;
+        /**
+         * For the enum columns whose values reach the enum only through its factory method: how the generated test
+         * converts them, as JUnit converts text to an enum only by the constant's exact name.
+         */
+        public final Map<Integer, EnumFactoryConversion> enumFactoryConversions;
 
         /**
          * Constructor.
@@ -575,9 +580,30 @@ public class ParameterConversionUtils {
          * @param enumTypes enum type mirrors for enum columns
          */
         public InferredColumnTypes(Map<Integer, TypeName> typeNames, Map<Integer, TypeMirror> enumTypes) {
+            this(typeNames, enumTypes, Map.of());
+        }
+
+        /**
+         * Constructor.
+         * @param typeNames              type names for each column index
+         * @param enumTypes              enum type mirrors for enum columns
+         * @param enumFactoryConversions the enum columns converted through the enum's factory method
+         */
+        public InferredColumnTypes(Map<Integer, TypeName> typeNames, Map<Integer, TypeMirror> enumTypes,
+                                   Map<Integer, EnumFactoryConversion> enumFactoryConversions) {
             this.typeNames = typeNames;
             this.enumTypes = enumTypes;
+            this.enumFactoryConversions = enumFactoryConversions;
         }
+    }
+
+    /**
+     * How the generated test converts an Examples column to an enum through the enum's factory method.
+     *
+     * @param factoryMethodName the name of the enum's factory method, which accepted every value of the column
+     * @param hasEmptyValues    whether the column has empty cells, which reach the test as {@code null}
+     */
+    public record EnumFactoryConversion(String factoryMethodName, boolean hasEmptyValues) {
     }
 
     /**
@@ -643,6 +669,7 @@ public class ParameterConversionUtils {
         int columnCount = columnNames.size();
         Map<Integer, TypeName> columnTypeNames = new HashMap<>();
         Map<Integer, TypeMirror> enumTypeMirrors = new HashMap<>();
+        Map<Integer, EnumFactoryConversion> enumFactoryConversions = new HashMap<>();
 
         // For each column, analyze all values across all Examples sections
         for (int columnIndex = 0; columnIndex < columnCount; columnIndex++) {
@@ -653,9 +680,12 @@ public class ParameterConversionUtils {
             if (typeInfo.enumType != null) {
                 enumTypeMirrors.put(columnIndex, typeInfo.enumType);
             }
+            if (typeInfo.factoryConversion != null) {
+                enumFactoryConversions.put(columnIndex, typeInfo.factoryConversion);
+            }
         }
 
-        return new InferredColumnTypes(columnTypeNames, enumTypeMirrors);
+        return new InferredColumnTypes(columnTypeNames, enumTypeMirrors, enumFactoryConversions);
     }
 
     /**
@@ -664,10 +694,16 @@ public class ParameterConversionUtils {
     private static class ColumnTypeInfo {
         final TypeName typeName;
         final TypeMirror enumType; // null if not an enum
+        final EnumFactoryConversion factoryConversion; // null unless the column reaches the enum through its factory method
 
         ColumnTypeInfo(TypeName typeName, TypeMirror enumType) {
+            this(typeName, enumType, null);
+        }
+
+        ColumnTypeInfo(TypeName typeName, TypeMirror enumType, EnumFactoryConversion factoryConversion) {
             this.typeName = typeName;
             this.enumType = enumType;
+            this.factoryConversion = factoryConversion;
         }
     }
 
@@ -707,19 +743,20 @@ public class ParameterConversionUtils {
         if (parameterClassFieldTypes != null && columnName != null) {
             TypeMirror fieldType = parameterClassFieldTypes.get(columnName);
             if (fieldType != null && isEnumType(fieldType)) {
-                // Verify all values match this enum's constants
+                // Verify all values match this enum's constants, or its factory method accepts them all
                 DeclaredType declaredType = (DeclaredType) fieldType;
                 TypeElement enumElement = (TypeElement) declaredType.asElement();
-                if (allValuesMatchEnumConstants(columnValues, enumElement)) {
-                    return new ColumnTypeInfo(TypeName.get(fieldType), fieldType);
+                ColumnTypeInfo enumColumn = enumColumnType(columnValues, enumElement);
+                if (enumColumn != null) {
+                    return enumColumn;
                 }
             }
         }
 
         // If not found in parameter class, check if all values match enum constants from the base class
-        TypeMirror matchingEnumType = findMatchingEnumType(columnValues, baseType, processingEnv);
-        if (matchingEnumType != null) {
-            return new ColumnTypeInfo(TypeName.get(matchingEnumType), matchingEnumType);
+        ColumnTypeInfo matchingEnumColumn = findMatchingEnumType(columnValues, baseType, processingEnv);
+        if (matchingEnumColumn != null) {
+            return matchingEnumColumn;
         }
 
         // One value whose zeros are part of it, like 0042, makes the column text
@@ -804,14 +841,15 @@ public class ParameterConversionUtils {
     }
 
     /**
-     * Finds an enum type from the base class where all given values match enum constants.
+     * Finds an enum type from the base class where all given values match enum constants, or whose factory method
+     * accepts them all.
      *
      * @param values the list of string values to check
      * @param baseType the base class TypeElement
      * @param processingEnv the processing environment
-     * @return the matching enum TypeMirror, or null if no match found
+     * @return the column typed with the matching enum, or null if no match found
      */
-    private static TypeMirror findMatchingEnumType(List<String> values, TypeElement baseType, ProcessingEnvironment processingEnv) {
+    private static ColumnTypeInfo findMatchingEnumType(List<String> values, TypeElement baseType, ProcessingEnvironment processingEnv) {
         if (baseType == null || values.isEmpty()) {
             return null;
         }
@@ -822,8 +860,9 @@ public class ParameterConversionUtils {
 
         // Check each enum type to see if all values match its constants
         for (TypeElement enumType : enumTypes) {
-            if (allValuesMatchEnumConstants(values, enumType)) {
-                return enumType.asType();
+            ColumnTypeInfo enumColumn = enumColumnType(values, enumType);
+            if (enumColumn != null) {
+                return enumColumn;
             }
         }
 
@@ -849,44 +888,43 @@ public class ParameterConversionUtils {
     }
 
     /**
-     * Checks if all non-empty values match enum constants of the given enum type.
-     * Empty or null values are skipped during checking.
-     * Matching is case-sensitive (value must match enum constant exactly),
-     * with a fallback to factory method resolution.
+     * Types an Examples column with the given enum when its values reach the enum: all of them are constants' names,
+     * which JUnit converts, or the enum's factory method accepts every one of them, constants' names included, and the
+     * generated test converts the column with it, as JUnit converts text to an enum only by the constant's exact name.
+     * Empty values are skipped: they reach the test as {@code null}.
      *
-     * @param values   the values to check
+     * @param values   the values of the column
      * @param enumType the enum type element
-     * @return true if all non-empty values match enum constants, false otherwise
+     * @return the column's type, or {@code null} when the values don't reach this enum, or all of them are empty
      */
-    private static boolean allValuesMatchEnumConstants(List<String> values, TypeElement enumType) {
-        // Get all enum constants
+    private static ColumnTypeInfo enumColumnType(List<String> values, TypeElement enumType) {
         java.util.Set<String> enumConstants = new java.util.HashSet<>();
         for (Element enclosed : enumType.getEnclosedElements()) {
             if (enclosed.getKind() == ElementKind.ENUM_CONSTANT) {
                 enumConstants.add(enclosed.getSimpleName().toString());
             }
         }
-
-        boolean hasNonEmptyValue = false;
-        // Check if all non-empty values match (case-sensitive) either directly or via factory method
-        for (String value : values) {
-            // Skip empty values - they will be converted to null in generated code
-            String trimmedValue = value.trim();
-            if (trimmedValue.isEmpty()) {
-                continue;
-            }
-            hasNonEmptyValue = true;
-            if (!enumConstants.contains(trimmedValue)) {
-                // Try resolving via factory method fallback
-                String resolved = resolveEnumConstantName(trimmedValue, enumType.asType());
-                if (resolved == null) {
-                    return false;
-                }
+        List<String> nonEmptyValues = values.stream().map(String::trim).filter(value -> !value.isEmpty()).toList();
+        if (nonEmptyValues.isEmpty()) {
+            return null;
+        }
+        TypeMirror enumTypeMirror = enumType.asType();
+        if (enumConstants.containsAll(nonEmptyValues)) {
+            return new ColumnTypeInfo(TypeName.get(enumTypeMirror), enumTypeMirror);
+        }
+        ExecutableElement factoryMethod = findSuitableFactoryMethod(enumType);
+        if (factoryMethod == null) {
+            return null;
+        }
+        String factoryMethodName = factoryMethod.getSimpleName().toString();
+        for (String value : nonEmptyValues) {
+            if (invokeFactoryMethod(value, enumTypeMirror, factoryMethodName) == null) {
+                return null;
             }
         }
-
-        // If all values were empty, return false to fall back to another type
-        return hasNonEmptyValue;
+        boolean hasEmptyValues = nonEmptyValues.size() < values.size();
+        return new ColumnTypeInfo(TypeName.get(enumTypeMirror), enumTypeMirror,
+                new EnumFactoryConversion(factoryMethodName, hasEmptyValues));
     }
 
     /**

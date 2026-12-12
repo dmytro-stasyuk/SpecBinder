@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - When tests run in parallel, the execution report no longer loses Rules, scenarios or Outline rows, and its pass and fail counts add up. Before, two Rules of a spec starting at the same moment could leave one of them, with every scenario under it, out of the report, so the IntelliJ plugin showed them as not run.
 - The execution report now records an empty cell of a Scenario Outline's Examples row as empty, as the spec shows it, instead of as the text `null`, so the IntelliJ plugin can match that row to its line in the spec and show its result. The step still receives `null` for the empty cell, as before.
 - When tests run in parallel, the execution report now lists specs, Rules and scenarios in the order the spec file has them, rather than the order they happened to start in, so the report reads the same from run to run.
+- A Scenario Outline whose Examples values reach an enum through the enum's own factory method, such as `monday` for a `DayOfWeek` built by `DayOfWeek.of(…)`, no longer fails when the test runs with "Failed to convert String". The values are now converted by that factory method, and a value it rejects still fails the build.
 
 ### Removed
 

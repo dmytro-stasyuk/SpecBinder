@@ -2058,6 +2058,24 @@ generated field names and test method parameter names.
 </dependencies>
 ```
 
+> **Compiling with Java 23 or later?** From Java 23, the compiler runs annotation processors found among the
+> dependencies only when asked to, so without this SpecBinder generates nothing. Add `-proc:full` to the compiler's
+> arguments:
+>
+> ```xml
+> <plugin>
+>     <groupId>org.apache.maven.plugins</groupId>
+>     <artifactId>maven-compiler-plugin</artifactId>
+>     <configuration>
+>         <compilerArgs>
+>             <arg>-proc:full</arg>
+>         </compilerArgs>
+>     </configuration>
+> </plugin>
+> ```
+>
+> A Gradle setup that puts the processor on `testAnnotationProcessor` needs nothing more: it names the processor.
+
 ### Recommended: place spec files next to Java sources
 
 By default, Gherkin `.feature` / `.specb` files are placed under `src/test/resources/`. Consider placing them under
