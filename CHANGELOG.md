@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+### Changed
+
+### Fixed
+
+### Removed
+
+## [2026.54.0] - 2026-12-17
+
+### Added
+
 - A scenario that fails or is aborted outside any of its steps, such as the placeholder test of a spec without scenarios, now records why as an `error` on its own entry in the execution report, so the report says why it didn't pass.
 - Execution reports can now be turned on with `@Gherkin2JUnitOptions(enableExecutionReports = true)`, which registers the execution reporter on every generated test class, so no `@ExtendWith` needs writing by hand. The `execution-reporter` artifact is still added as a test dependency of its own, and the SpecBinder IntelliJ plugin shows a spec's report only when this option registered the reporter.
 - An English spec can now open with `User Story:` or `Narrative:` instead of `Feature:`, with nothing to configure, and the generated class's display name keeps the word, e.g. `User Story: Checkout`. Both work wherever English keywords do, also in a file of several specs, and a `replace = true` Feature entry in `keywordSynonyms` turns them off. A line starting with either word now starts a new spec, as one starting with `Ability:` already does.
