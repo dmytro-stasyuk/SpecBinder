@@ -83,6 +83,9 @@ public class CompositeStepTypeResolver {
     private final Map<String, List<String>> cellsByExamplesColumnValue = new HashMap<>();
     private final Map<String, Integer> valueCountByGeneratedSubStepMethod = new LinkedHashMap<>();
     private final Map<String, Integer> valueCountByStepMethod = new LinkedHashMap<>();
+    // The uses of each step method taking a data table, by singleRecordKey, in spec order; a composite step's own
+    // method isn't among them, as it always takes its data table as a List
+    private final Map<String, List<DataTableUse>> dataTableUsesByStepMethod = new LinkedHashMap<>();
 
     /**
      * The row type of a composite step's data table that sub-steps take as {@code "<$dataTable>"}: named after the
@@ -109,6 +112,13 @@ public class CompositeStepTypeResolver {
     /**
      * A type a sub-step's step method in the base class fixes for a value it receives.
      */
+    /**
+     * A use of a step method taking a data table: the step's text, the line of the table's first row, and the number
+     * of records the table holds — data rows, or value columns of a vertical table.
+     */
+    private record DataTableUse(String methodName, String stepText, long line, int recordCount) {
+    }
+
     private record FixedType(Class<?> type, String methodName, long line) {
     }
 
@@ -307,6 +317,18 @@ public class CompositeStepTypeResolver {
     }
 
     /**
+     * Returns the key under which a step method taking a data table is marked among the pre-computed step types when
+     * every use of it holds one record; without the key, the step method takes its data table as a List.
+     *
+     * @param methodName the name of the step method
+     * @param valueCount the number of the step's quoted values
+     * @return the key marking the step method as taking one record
+     */
+    static String singleRecordKey(String methodName, int valueCount) {
+        return "data table of step method " + methodName + " with " + valueCount + " values holding one record";
+    }
+
+    /**
      * Returns the name under which a value of a step method, or of a composite step method, is linked to other values.
      */
     private static String stepMethodValue(String methodName, int valueCount, int index) {
@@ -437,6 +459,12 @@ public class CompositeStepTypeResolver {
             if (type != ownType) {
                 result.put(examplesColumn.getKey(), List.of(type));
                 result.put(ownTypeKey(examplesColumn.getKey()), List.of(ownType));
+            }
+        }
+        // A step method whose data table holds one record in every use may take that record as one object
+        for (Map.Entry<String, List<DataTableUse>> stepMethod : dataTableUsesByStepMethod.entrySet()) {
+            if (stepMethod.getValue().stream().allMatch(use -> use.recordCount() == 1)) {
+                result.put(stepMethod.getKey(), List.of());
             }
         }
         return result;
@@ -679,8 +707,46 @@ public class CompositeStepTypeResolver {
                 addLiterals(methodName, literals);
                 linkExamplesColumns(step, methodName, literals);
                 placeExamplesColumnsInText(step);
+                addDataTableUse(methodName, literals.size(), step.getText(), step.getDataTable().orElse(null));
             }
         }
+    }
+
+    /**
+     * Records a use of a step method with the given data table, when it has one, for whether the step method takes
+     * one record or a List.
+     */
+    private void addDataTableUse(String methodName, int valueCount, String stepText, DataTable dataTable) {
+        if (dataTable == null || dataTable.getRows().isEmpty()) {
+            return;
+        }
+        List<TableRow> rows = dataTable.getRows();
+        dataTableUsesByStepMethod.computeIfAbsent(singleRecordKey(methodName, valueCount), key -> new ArrayList<>())
+                .add(new DataTableUse(methodName, stepText.trim(), rows.get(0).getLocation().getLine(),
+                        rows.size() - 1));
+    }
+
+    /**
+     * Returns a line for the build log for each step method taking its data table as a List because some of its uses
+     * hold one record and others don't, naming the first use that doesn't hold one; a step method in the base class is
+     * left out, as it decides for itself. To be called after the step types are resolved.
+     *
+     * @return the lines for the build log, in the order the steps first appear in the spec
+     */
+    public List<String> singleRecordFallbacks() {
+        List<String> fallbacks = new ArrayList<>();
+        for (List<DataTableUse> uses : dataTableUsesByStepMethod.values()) {
+            if (baseClassMethodSignatures.containsKey(uses.get(0).methodName())
+                    || uses.stream().noneMatch(use -> use.recordCount() == 1)) {
+                continue;
+            }
+            uses.stream()
+                    .filter(use -> use.recordCount() != 1)
+                    .findFirst()
+                    .ifPresent(use -> fallbacks.add("Step '" + use.stepText() + "' takes a List: its data table at line "
+                            + use.line() + " has " + (use.recordCount() == 0 ? "no" : use.recordCount()) + " records"));
+        }
+        return fallbacks;
     }
 
     /**
@@ -850,6 +916,10 @@ public class CompositeStepTypeResolver {
         if (textWithoutDataTable != null) {
             collectDataTableRowType(parentMethodName, subStep.getKeyword() + textWithoutDataTable, baseMethod,
                     methodName, subStep.getLocation().getLine());
+            // A sub-step taking "<$dataTable>" holds as many records as its parent step's data table
+            addDataTableUse(methodName, values.size(), textWithoutDataTable, parentStep.getDataTable().orElse(null));
+        } else {
+            addDataTableUse(methodName, values.size(), subStep.getText(), subStep.getDataTable().orElse(null));
         }
         if (baseMethod == null) {
             valueCountByGeneratedSubStepMethod.putIfAbsent(methodName, values.size());
@@ -911,6 +981,9 @@ public class CompositeStepTypeResolver {
             TypeMirror dataTableType = baseMethod.getParameterType(baseMethod.getParameterCount() - 1);
             if (ElementMethodUtils.isListOfCustomObjectType(dataTableType, processingEnv)) {
                 baseRowType = ElementMethodUtils.extractListTypeArgument(dataTableType);
+            } else if (LIST_OF_OBJECT_PARAMS.name().equals(options.getDataTableParameterType())) {
+                // A step method taking one record takes the row type itself
+                baseRowType = ElementMethodUtils.customObjectTypeOf(dataTableType);
             }
         }
         DataTableRowType rowTypeBefore = dataTableRowTypesByMethod.get(parentMethodName);

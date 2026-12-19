@@ -103,6 +103,13 @@ public class GeneratorOptions {
     private final String dataTableParameterType;
 
     /**
+     * If set to true, a step whose data table holds one record in every use takes that record as one object (a
+     * generated record, or one map with LIST_OF_MAPS) instead of a List holding one element. Default is {@code false}.
+     * A step method in the base class decides for itself, and the option has no effect with CUCUMBER_DATA_TABLE.
+     */
+    private final boolean singleRecordDataTableAsObject;
+
+    /**
      * If set to true, enables composite steps, where a Given/When/Then/And/But step followed by '*' steps
      * generates a composite method that runs the '*' steps, its sub-steps, through a lambda parameter.
      */
@@ -243,6 +250,7 @@ public class GeneratorOptions {
         this.addCucumberStepAnnotations = false;
         this.placeGeneratedClassNextToAnnotatedClass = false;
         this.dataTableParameterType = LIST_OF_OBJECT_PARAMS.name();
+        this.singleRecordDataTableAsObject = false;
         this.enableCompositeSteps = false;
         this.useQualifiedEnumConstants = false;
         this.useStepKeywordInStepMethodName = false;
@@ -279,6 +287,7 @@ public class GeneratorOptions {
      * @param addCucumberStepAnnotations   see {@link #addCucumberStepAnnotations}
      * @param placeGeneratedClassNextToAnnotatedClass see {@link #placeGeneratedClassNextToAnnotatedClass}
      * @param dataTableParameterType       see {@link #dataTableParameterType}
+     * @param singleRecordDataTableAsObject see {@link #singleRecordDataTableAsObject}
      * @param enableCompositeSteps         see {@link #enableCompositeSteps}
      * @param useQualifiedEnumConstants    see {@link #useQualifiedEnumConstants}
      * @param useStepKeywordInStepMethodName see {@link #useStepKeywordInStepMethodName}
@@ -312,6 +321,7 @@ public class GeneratorOptions {
             boolean addCucumberStepAnnotations,
             boolean placeGeneratedClassNextToAnnotatedClass,
             String dataTableParameterType,
+            boolean singleRecordDataTableAsObject,
             boolean enableCompositeSteps,
             boolean useQualifiedEnumConstants,
             boolean useStepKeywordInStepMethodName,
@@ -344,6 +354,7 @@ public class GeneratorOptions {
         this.addCucumberStepAnnotations = addCucumberStepAnnotations;
         this.placeGeneratedClassNextToAnnotatedClass = placeGeneratedClassNextToAnnotatedClass;
         this.dataTableParameterType = dataTableParameterType;
+        this.singleRecordDataTableAsObject = singleRecordDataTableAsObject;
         this.enableCompositeSteps = enableCompositeSteps;
         this.useQualifiedEnumConstants = useQualifiedEnumConstants;
         this.useStepKeywordInStepMethodName = useStepKeywordInStepMethodName;

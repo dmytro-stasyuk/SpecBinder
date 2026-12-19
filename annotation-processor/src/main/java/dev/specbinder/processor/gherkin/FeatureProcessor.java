@@ -27,6 +27,8 @@ import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import java.util.*;
 
+import static dev.specbinder.annotations.Gherkin2JUnitOptions.DATA_TABLE_PARAMETER_TYPE.CUCUMBER_DATA_TABLE;
+
 /**
  * Processes a Gherkin feature and generates corresponding JUnit test methods.
  */
@@ -246,8 +248,8 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
 
     /**
      * The placeholder test of a spec without Scenarios or Rules, which fails, aborts or does not compile,
-     * depending on the emptySpecBehavior option. The test is named {@code noScenariosInSpec} whatever the spec's
-     * keyword; the messages use the keyword as written.
+     * depending on the emptySpecBehavior option. The test is named {@code noScenariosInSpec} and its abort message
+     * says "Spec" whatever the spec's keyword; the fail and compilation-error messages use the keyword as written.
      */
     private MethodSpec noScenariosInSpecMethod(String keyword) {
 
@@ -257,7 +259,7 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
                 .addAnnotation(AnnotationSpec.builder(Test.class).build());
 
         if ("ABORT".equals(options.getEmptySpecBehavior())) {
-            methodBuilder.addStatement("$T.assumeTrue(false, $S)", Assumptions.class, keyword + " has no scenarios");
+            methodBuilder.addStatement("$T.assumeTrue(false, $S)", Assumptions.class, "Spec has no scenarios");
         } else if ("COMPILATION_ERROR".equals(options.getEmptySpecBehavior())) {
             methodBuilder.addCode((keyword + " doesn't have any scenarios\n").replace("$", "$$"));
         } else {
@@ -313,7 +315,16 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
 
         // Step methods, composite step methods among them, are typed across all their uses, whatever their keyword,
         // with the Examples columns filling them
-        result.putAll(new CompositeStepTypeResolver(processingEnv, options, baseType).resolveFeatures(features));
+        CompositeStepTypeResolver resolver = new CompositeStepTypeResolver(processingEnv, options, baseType);
+        result.putAll(resolver.resolveFeatures(features));
+
+        // A step whose uses hold one record and another number takes a List; the build log names the first of the others
+        if (options.isSingleRecordDataTableAsObject()
+                && !CUCUMBER_DATA_TABLE.name().equals(options.getDataTableParameterType())) {
+            for (String fallback : resolver.singleRecordFallbacks()) {
+                logVerbose("  " + fallback);
+            }
+        }
 
         return result;
     }

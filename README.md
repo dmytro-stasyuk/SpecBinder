@@ -539,8 +539,8 @@ public class CartFeatureTest extends CartFeature {
 + And … / But … → inherit the previous step’s keyword for annotation purposes, but the keyword is still omitted from the
   method name.
 
-+ To include keywords as method prefixes (e.g., `givenMyCart…`, `whenI…`, `thenMyCart…`), set
-  `@Gherkin2JUnitOptions(useStepKeywordInStepMethodName = true)`.
++ The `useStepKeywordInStepMethodName` option, which includes keywords as method prefixes (e.g., `givenMyCart…`,
+  `whenI…`, `thenMyCart…`), is deprecated and will be removed in a future release.
 
 + Step keywords of other languages work the same way, however many words they have: `Gegeben sei ein Warenkorb` →
   `einWarenkorb()`, and `Und` / `Aber` steps behave like And / But (see *Keywords in other languages* below).
@@ -1650,6 +1650,64 @@ theFollowingCustomers(
   one value column, and as `<$name[1]>` for the second value column otherwise, counting from 0. A sub-step's own table can be vertical
   too, with references in its value cells but not in its name cells.
 
+---
+
+#### One record as one object (`singleRecordDataTableAsObject`)
+
+A step whose data table describes one thing, like the customer being registered, can take that record as one object
+instead of a List holding one element. Turn it on with `@Gherkin2JUnitOptions(singleRecordDataTableAsObject = true)`.
+
+<table>
+  <tr>
+    <th align="left">Gherkin</th>
+    <th align="left">Generated code</th>
+  </tr>
+  <tr>
+    <td valign="top"><pre><code class="language-gherkin" data-lang="gherkin">
+
+```gherkin
+Given a registered customer:
+  ! name  | Alice             |
+  | email | alice@example.com |
+  | tier  | gold              |
+```
+
+</code></pre></td>
+<td valign="top"><pre><code class="language-java" data-lang="java">
+
+```java
+// Step method signature - the record itself, not a List
+public void aRegisteredCustomer(CustomerParam customer) {
+    Assertions.fail("Step is not yet implemented");
+}
+
+// Call site
+aRegisteredCustomer(
+        new CustomerParam(
+                "Alice",
+                "alice@example.com",
+                "gold"
+        ));
+```
+
+</code></pre></td>
+</tr>
+</table>
+
+* **Every use counts:** a step method takes one object only when every use of it holds exactly one record — one data
+  row, or one value column of a vertical table — in Backgrounds, Rules, Scenario Outlines and under composite steps
+  alike. A use holding no records or several keeps it on a `List`, and with `verbosity = VERBOSE` the build log names
+  the first such use of a step whose other uses hold one record.
+* **Other data table modes:** with `LIST_OF_MAPS` the step takes one `Map<String, String>`; with `CUCUMBER_DATA_TABLE`
+  the option has no effect, as a `DataTable` is always the whole table.
+* **Your step methods decide:** a step method in the base class taking one object gets one record, and one taking a
+  `List` gets a List, whether the option is set or not. A use holding several records for a step method taking one
+  object fails to compile at its call.
+* **Composite steps:** a composite step's own method always takes its table as a List. A sub-step taking the table
+  with `"<$dataTable>"` counts as a use holding as many records as the table.
+* **Signatures follow the specs:** setting the option on existing specs changes the signature of every step method
+  whose uses all hold one record, and a second record in one of its uses turns it back to a List.
+
 </details>
 
 <details>
@@ -1884,8 +1942,9 @@ All configuration is provided via the `@Gherkin2JUnitOptions` annotation. You ca
 | `tagForEmptyScenarios`                  | String   | `"new"`                  | Tag added to empty scenarios (set to `""` to disable)                                                                                                     |
 | `tagForEmptyRules`                      | String   | `"new"`                  | Tag added to empty rules (set to `""` to disable)                                                                                                         |
 | `dataTableParameterType`                | enum     | `LIST_OF_OBJECT_PARAMS`  | How data tables map to Java types: `LIST_OF_OBJECT_PARAMS`, `LIST_OF_MAPS`, or `CUCUMBER_DATA_TABLE`                                                     |
-| `useStepKeywordInStepMethodName`        | boolean  | `false`                  | Include Given/When/Then keyword as a prefix in step method names                                                                                          |
-| `addCucumberStepAnnotations`            | boolean  | `false`                  | Add `@Given`/`@When`/`@Then` Cucumber annotations to step methods                                                                                        |
+| `singleRecordDataTableAsObject`         | boolean  | `false`                  | A step whose data table holds one record in every use takes that record as one object, not a one-element List (see *One record as one object* above) |
+| `useStepKeywordInStepMethodName`        | boolean  | `false`                  | **(deprecated, to be removed)** Include Given/When/Then keyword as a prefix in step method names                                                          |
+| `addCucumberStepAnnotations`            | boolean  | `false`                  | **(deprecated, to be removed)** Add `@Given`/`@When`/`@Then` Cucumber annotations to step methods                                                        |
 | `useCucumberAnnotationsForStepMatching` | boolean  | `false`                  | Use Cucumber annotations for step matching when present in base class                                                                                     |
 | `addSourceLineNumbers`                  | boolean  | `false`                  | Embed source line numbers from the spec file into generated code: line numbers in `@DisplayName` annotations and `[N]` prefixes in step block comments |
 | `useQualifiedEnumConstants`             | boolean  | `false`                  | Use fully qualified enum constant names in generated code                                                                                                 |

@@ -1129,7 +1129,9 @@ public class SpecBinderReporter implements
             if (isLast && blockArg.kind() == StepBlockArgument.BlockKind.DOC_STRING) {
                 wrapped.add(buildDocStringArg(value, blockArg.docStringMediaType()));
             } else if (isLast && blockArg.kind() == StepBlockArgument.BlockKind.DATA_TABLE) {
-                wrapped.add(buildDataTableArg(value, blockArg.dataTableHeaders()));
+                wrapped.add(isCucumberDataTable(value)
+                        ? buildCucumberDataTableArg(blockArg.dataTableHeaders(), blockArg.dataTableBodyRows())
+                        : buildDataTableArg(value, blockArg.dataTableHeaders()));
             } else {
                 wrapped.add(buildSimpleArg(value));
             }
@@ -1277,20 +1279,91 @@ public class SpecBinderReporter implements
     private static Map<String, Object> buildDataTableArg(Object value, List<String> headers) {
         LinkedHashMap<String, Object> m = new LinkedHashMap<>();
         m.put("type", "dataTable");
-        List<Map<String, String>> columns = buildColumns(value, headers);
+        // A step method taking its data table's one record as an object gets the table reported as one row, as if it
+        // took a List holding that record, so the report has the same shape either way
+        Object rows = inColumnOrder(isSingleRecord(value) ? List.of(value) : value, headers);
+        List<Map<String, String>> columns = buildColumns(rows, headers);
         if (columns != null && !columns.isEmpty()) {
             m.put("columns", columns);
         }
-        m.put("value", value);
+        m.put("value", rows);
         return m;
+    }
+
+    /**
+     * Whether a data table argument is a Cucumber DataTable, as with the CUCUMBER_DATA_TABLE data table type.
+     */
+    private static boolean isCucumberDataTable(Object value) {
+        return value != null && "io.cucumber.datatable.DataTable".equals(value.getClass().getName());
+    }
+
+    /**
+     * {@code dataTable} entry for a Cucumber DataTable argument, built from the spec's table as a skipped step's is:
+     * the DataTable itself can't be written to the report. Each header is its own {@code field}, the key of each row,
+     * so tooling can draw the table.
+     */
+    private static Map<String, Object> buildCucumberDataTableArg(List<String> headers, List<List<String>> bodyRows) {
+        Map<String, Object> fromSpec = buildDataTableArgFromSpec(headers, bodyRows);
+        LinkedHashMap<String, Object> m = new LinkedHashMap<>();
+        m.put("type", "dataTable");
+        if (headers != null && !headers.isEmpty()) {
+            List<Map<String, String>> columns = new ArrayList<>(headers.size());
+            for (String header : headers) {
+                LinkedHashMap<String, String> column = new LinkedHashMap<>();
+                column.put("header", header);
+                column.put("field", header);
+                columns.add(column);
+            }
+            m.put("columns", columns);
+        }
+        m.put("value", fromSpec.get("value"));
+        return m;
+    }
+
+    /**
+     * Returns rows that are maps, as with the LIST_OF_MAPS data table type, as copies holding their values in the order
+     * of the spec's columns, followed by any other keys; returns any other value as it is. The step's own maps are left
+     * untouched.
+     */
+    private static Object inColumnOrder(Object rows, List<String> headers) {
+        if (!(rows instanceof List<?> list) || headers == null || headers.isEmpty()
+                || list.isEmpty() || !list.stream().allMatch(row -> row instanceof Map<?, ?>)) {
+            return rows;
+        }
+        List<Map<Object, Object>> ordered = new ArrayList<>(list.size());
+        for (Object row : list) {
+            Map<?, ?> map = (Map<?, ?>) row;
+            LinkedHashMap<Object, Object> orderedRow = new LinkedHashMap<>();
+            for (String header : headers) {
+                if (map.containsKey(header)) {
+                    orderedRow.put(header, map.get(header));
+                }
+            }
+            map.forEach(orderedRow::putIfAbsent);
+            ordered.add(orderedRow);
+        }
+        return ordered;
+    }
+
+    /**
+     * Whether a data table argument is the one record of the table — a row object, or one map — rather than the whole
+     * table: a List of rows, a Cucumber DataTable, or text.
+     */
+    private static boolean isSingleRecord(Object value) {
+        return value != null
+                && !(value instanceof Collection<?>)
+                && !(value instanceof CharSequence)
+                && !value.getClass().isArray()
+                && !value.getClass().getName().startsWith("io.cucumber.");
     }
 
     /**
      * Pairs each source-order header with the matching field name on the runtime row POJOs.
      * Field name comes from {@link Class#getDeclaredFields()} in declaration order — SpecBinder's
      * generated POJO declares fields in source-column order so position-based pairing is faithful.
+     * Rows that are maps (LIST_OF_MAPS) are keyed by the headers themselves, so each header is its own field.
      * Returns {@code null} (omit {@code columns}) when there are no headers in the spec
-     * (headerless table) or when the runtime value is empty or not a list of POJO rows.
+     * (headerless table) or when the runtime value is empty or not a list of rows.
      */
     private static List<Map<String, String>> buildColumns(Object value, List<String> headers) {
         if (headers == null || headers.isEmpty()) {
@@ -1304,9 +1377,14 @@ public class SpecBinderReporter implements
             return null;
         }
         List<String> fieldNames = new ArrayList<>();
-        for (java.lang.reflect.Field f : firstRow.getClass().getDeclaredFields()) {
-            if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-            fieldNames.add(f.getName());
+        if (firstRow instanceof Map<?, ?>) {
+            // A row that is a map is keyed by the headers as written
+            fieldNames.addAll(headers);
+        } else {
+            for (java.lang.reflect.Field f : firstRow.getClass().getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                fieldNames.add(f.getName());
+            }
         }
         if (fieldNames.isEmpty()) {
             return null;

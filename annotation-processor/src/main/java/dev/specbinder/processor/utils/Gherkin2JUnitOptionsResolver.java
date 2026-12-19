@@ -87,6 +87,7 @@ public class Gherkin2JUnitOptionsResolver {
         boolean addCucumberStepAnnotations = false;
         boolean placeGeneratedClassNextToAnnotatedClass = false;
         String dataTableParameterType = LIST_OF_OBJECT_PARAMS.name();
+        boolean singleRecordDataTableAsObject = false;
         boolean enableCompositeSteps = false;
         boolean useQualifiedEnumConstants = false;
         boolean useStepKeywordInStepMethodName = false;
@@ -180,6 +181,9 @@ public class Gherkin2JUnitOptionsResolver {
                         if (value instanceof VariableElement) {
                             dataTableParameterType = ((VariableElement) value).getSimpleName().toString();
                         }
+                        break;
+                    case "singleRecordDataTableAsObject":
+                        singleRecordDataTableAsObject = (Boolean) value;
                         break;
                     case "enableCompositeSteps":
                         enableCompositeSteps = (Boolean) value;
@@ -286,6 +290,7 @@ public class Gherkin2JUnitOptionsResolver {
                 addCucumberStepAnnotations,
                 placeGeneratedClassNextToAnnotatedClass,
                 dataTableParameterType,
+                singleRecordDataTableAsObject,
                 enableCompositeSteps,
                 useQualifiedEnumConstants,
                 useStepKeywordInStepMethodName,
@@ -417,8 +422,10 @@ public class Gherkin2JUnitOptionsResolver {
 
     /**
      * Creates GeneratorOptions from a Gherkin2JUnitOptions annotation instance.
-     * Used as a fallback when AnnotationMirrors are not available.
+     * Used as a fallback when AnnotationMirrors are not available. Reads the deprecated options too, as they still
+     * work until they are removed.
      */
+    @SuppressWarnings("removal")
     private static GeneratorOptions createFromAnnotation(Gherkin2JUnitOptions options) {
         return new GeneratorOptions(
                 options.shouldBeAbstract(),
@@ -435,6 +442,7 @@ public class Gherkin2JUnitOptionsResolver {
                 options.addCucumberStepAnnotations(),
                 false, // placeGeneratedClassNextToAnnotatedClass - option removed
                 options.dataTableParameterType().name(),
+                options.singleRecordDataTableAsObject(),
                 options.enableCompositeSteps(),
                 options.useQualifiedEnumConstants(),
                 options.useStepKeywordInStepMethodName(),

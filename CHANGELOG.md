@@ -8,9 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- A step whose data table holds one record in every use can now take that record as one object instead of a one-element `List`, like `aRegisteredCustomer(CustomerParam customer)`, with `@Gherkin2JUnitOptions(singleRecordDataTableAsObject = true)`. A step with a use holding no records or several still takes a `List`, and a step method written in the base class decides for itself, with or without the option. Turning the option on changes the signature of existing step methods whose uses all hold one record.
+
 ### Changed
 
+- With `emptySpecBehavior = ABORT`, the placeholder test of a spec without scenarios now aborts with `Spec has no scenarios` whatever the spec's keyword, instead of `Feature has no scenarios` or `Ability has no scenarios`. The `FAIL` and `COMPILATION_ERROR` messages are unchanged.
+- The `useStepKeywordInStepMethodName` option is deprecated and will be removed in a future release, after which step method names never start with the step keyword. Setting it now gives a compiler warning; step methods written with it on will need renaming, e.g. `givenUserExists()` to `userExists()`.
+- The `addCucumberStepAnnotations` option is deprecated and will be removed in a future release, after which generated step methods no longer carry `@Given` / `@When` / `@Then`. Setting it now gives a compiler warning. `useCucumberAnnotationsForStepMatching` stays, so step methods you have annotated yourself are still matched to their steps.
+
 ### Fixed
+
+- A data table with a header row but no data rows now reaches its step as an empty list. With the default generated row types, the call used to leave the table out, so the generated test class didn't compile.
+- In the execution report, a scenario with a data table passed as a list of maps (`dataTableParameterType = LIST_OF_MAPS`) no longer gets an extra step entry that shifts the Gherkin text of every following step by one. The table also gets the right columns, so the SpecBinder IntelliJ plugin draws its cells instead of leaving them empty.
+- The execution report of a spec with a step taking a Cucumber `DataTable` (`dataTableParameterType = CUCUMBER_DATA_TABLE`) is now written; such a step used to stop the whole report from being written. The table is recorded as written in the spec.
 
 ### Removed
 

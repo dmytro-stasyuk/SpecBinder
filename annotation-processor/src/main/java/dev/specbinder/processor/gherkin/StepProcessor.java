@@ -70,6 +70,8 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
     private String docStringArgument;
     // The call to the step method built by the most recent call to processStep
     private CodeBlock stepCall;
+    // Whether the step method of the step being processed takes the one record of its data table as one object
+    private boolean takesOneRecord;
     private boolean lastBaseMatchValid = true;
     private ResolvedStepKeyword resolvedStepKeyword;
 
@@ -394,13 +396,14 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         /**
          * check if step has a data table
          */
+        takesOneRecord = step.getDataTable().isPresent() && takesOneRecord(step, stepMethodName, parameterValues);
         if (step.getDataTable().isPresent()) {
 
             ParameterSpec dataTableParameterSpec;
             String dataTableType = options.getDataTableParameterType();
 
             if (LIST_OF_MAPS.name().equals(dataTableType)) {
-                // Generate List<Map<String, String>> data parameter
+                // Generate List<Map<String, String>> data parameter, or Map<String, String> for one record
                 ParameterizedTypeName mapType = ParameterizedTypeName.get(
                         ClassName.get(Map.class),
                         ClassName.get(String.class),
@@ -411,10 +414,10 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                         mapType
                 );
                 dataTableParameterSpec = ParameterSpec
-                        .builder(listOfMapsType, "data")
+                        .builder(takesOneRecord ? mapType : listOfMapsType, "data")
                         .build();
             } else if ("LIST_OF_OBJECT_PARAMS".equals(dataTableType)) {
-                // Generate List<RecordType> parameter with name derived from step text
+                // Generate List<RecordType> parameter with name derived from step text, or RecordType for one record
                 String recordName = dataTableCollector.deriveRecordNameFromStepText(stepText);
                 String parameterName = dataTableCollector.deriveParameterNameFromStepText(stepText);
 
@@ -423,8 +426,12 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                         ClassName.get(List.class),
                         recordType
                 );
+                TypeName parameterType = dataTableParameterType != null ? dataTableParameterType : listOfRecordsType;
+                if (takesOneRecord && parameterType instanceof ParameterizedTypeName listType) {
+                    parameterType = listType.typeArguments().get(0);
+                }
                 dataTableParameterSpec = ParameterSpec
-                        .builder(dataTableParameterType != null ? dataTableParameterType : listOfRecordsType, parameterName)
+                        .builder(parameterType, parameterName)
                         .build();
             } else {
                 // Default: use Cucumber DataTable
@@ -893,6 +900,10 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                 parameterValuesSB.append(argumentSeparator);
             }
             parameterValuesSB.append(dataTableArgument.replace("$", "$$"));
+            // A step method taking one record gets the one record of a data table passed on that holds one
+            if (takesOneRecord && step.getDataTable().get().getRows().size() == 2) {
+                parameterValuesSB.append(".get(0)");
+            }
         } else if (step.getDataTable().isPresent()) {
             appendDataTableArgument(parameterValuesSB, formatArgsList, step, stepMethodName, parameterValues,
                     scenarioParameterNames, testMethodParameterNames, scenarioParameterTypes, enumParameterTypes);
@@ -1163,9 +1174,17 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                         }
                     }
 
-                    // Use $T placeholder for List to ensure import is added
-                    parameterValuesSB.append("\n$T.of(");
-                    formatArgsList.add(List.class);
+                    // A step method taking one record gets it as it is; records otherwise go in a List, each a level
+                    // deeper. One that doesn't hold one record is passed in a List even to a step method taking one
+                    // record, so the call fails to compile.
+                    boolean passOneRecord = takesOneRecord && rows.size() == 2;
+                    String rowIndent = passOneRecord ? "\n" : "\n        ";
+                    String argumentIndent = passOneRecord ? "\n        " : CONSTRUCTOR_ARGUMENT_INDENT;
+                    if (!passOneRecord) {
+                        // Use $T placeholder for List to ensure import is added
+                        parameterValuesSB.append("\n$T.of(");
+                        formatArgsList.add(List.class);
+                    }
 
                     // Process each data row (skip header at index 0)
                     for (int rowIndex = 1; rowIndex < rows.size(); rowIndex++) {
@@ -1175,7 +1194,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                         if (rowIndex > 1) {
                             parameterValuesSB.append(",");
                         }
-                        parameterValuesSB.append("\n        new ");
+                        parameterValuesSB.append(rowIndent).append("new ");
                         parameterValuesSB.append(typeNameToUse);
                         parameterValuesSB.append("(");
 
@@ -1198,7 +1217,8 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                         if (cellValue.isEmpty()) {
                                             transformedValues.add("null");
                                         } else if (parentStepReference != null) {
-                                            transformedValues.add(constructorArgumentPlaceholderFor(parentStepReference, formatArgsList));
+                                            transformedValues.add(constructorArgumentPlaceholderFor(parentStepReference, formatArgsList,
+                                                    argumentIndent));
                                         } else {
                                             TypeMirror targetType = (constructorParamTypes != null && i < constructorParamTypes.size())
                                                     ? constructorParamTypes.get(i)
@@ -1224,11 +1244,11 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                 if (i > 0) {
                                     parameterValuesSB.append(",");
                                 }
-                                parameterValuesSB.append(CONSTRUCTOR_ARGUMENT_INDENT);
-                                parameterValuesSB.append(transformedValues.get(i).replace("\n", CONSTRUCTOR_ARGUMENT_INDENT));
+                                parameterValuesSB.append(argumentIndent);
+                                parameterValuesSB.append(transformedValues.get(i).replace("\n", argumentIndent));
                             }
                             // Close parenthesis on new line
-                            parameterValuesSB.append("\n        )");
+                            parameterValuesSB.append(rowIndent).append(")");
                         } else {
                             // Generate new type: use data table column order
                             List<String> recordColumnNames = recordMetadata.getColumnNames();
@@ -1251,7 +1271,8 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                     if (cellValue.isEmpty()) {
                                         transformedValues.add("null");
                                     } else if (parentStepReference != null) {
-                                        transformedValues.add(constructorArgumentPlaceholderFor(parentStepReference, formatArgsList));
+                                        transformedValues.add(constructorArgumentPlaceholderFor(parentStepReference, formatArgsList,
+                                                    argumentIndent));
                                     } else {
                                         String transformedValue = transformCellValueWithPlaceholders(
                                                 cellValue, scenarioParameterNames, testMethodParameterNames, scenarioParameterTypes, enumParameterTypes, targetType);
@@ -1272,15 +1293,21 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                 if (i > 0) {
                                     parameterValuesSB.append(",");
                                 }
-                                parameterValuesSB.append(CONSTRUCTOR_ARGUMENT_INDENT);
-                                parameterValuesSB.append(transformedValues.get(i).replace("\n", CONSTRUCTOR_ARGUMENT_INDENT));
+                                parameterValuesSB.append(argumentIndent);
+                                parameterValuesSB.append(transformedValues.get(i).replace("\n", argumentIndent));
                             }
                             // Close parenthesis on new line
-                            parameterValuesSB.append("\n        )");
+                            parameterValuesSB.append(rowIndent).append(")");
                         }
                     }
 
-                    parameterValuesSB.append("\n)");
+                    if (!passOneRecord) {
+                        parameterValuesSB.append("\n)");
+                    }
+                } else {
+                    // A table with names but no records is passed as an empty List
+                    parameterValuesSB.append("\n$T.of()");
+                    formatArgsList.add(List.class);
                 }
             }
         } else {
@@ -1332,6 +1359,11 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             appendParentStepReplacementCalls(parameterValuesSB, formatArgsList, parentStepReplacements);
 
             parameterValuesSB.append(")");
+
+            // A step method taking one record gets the one map of the helper's list
+            if (takesOneRecord && dataTableMsg.getRows().size() == 2) {
+                parameterValuesSB.append(".get(0)");
+            }
         }
     }
 
@@ -1440,8 +1472,9 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
      * argument of a data table row, with the expression's further lines, the calls replacing its references, indented
      * like the argument.
      */
-    private static String constructorArgumentPlaceholderFor(ValueExpression expression, List<Object> formatArgsList) {
-        formatArgsList.add(expression.code().toString().replace("\n", CONSTRUCTOR_ARGUMENT_INDENT));
+    private static String constructorArgumentPlaceholderFor(ValueExpression expression, List<Object> formatArgsList,
+                                                            String argumentIndent) {
+        formatArgsList.add(expression.code().toString().replace("\n", argumentIndent));
         return "$L";
     }
 
@@ -2223,6 +2256,15 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
 
         TypeMirror lastParamType = matchingMethod.getParameterType(lastParamIndex);
 
+        // A step method taking one record has the row type itself as its data table parameter, which comes right
+        // after the step's values; JUnit-resolved parameters may follow it
+        TypeElement singleRecordType = parameterValues.size() < matchingMethod.getParameterCount()
+                ? ElementMethodUtils.customObjectTypeOf(matchingMethod.getParameterType(parameterValues.size()))
+                : null;
+        if (singleRecordType != null) {
+            return inheritedListTypeInfo(singleRecordType, columnNames);
+        }
+
         // Check if it's List<CustomType>
         if (!ElementMethodUtils.isListOfCustomObjectType(lastParamType, processingEnv)) {
             return null;
@@ -2235,6 +2277,50 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         }
 
         return inheritedListTypeInfo(listTypeArg, columnNames);
+    }
+
+    /**
+     * Checks whether the step method of a step with a data table takes the table's one record as one object rather
+     * than a List. A step method in the base class decides by its last parameter, whatever the option says: one object
+     * (a type with a field for each of the table's names, or a Map with LIST_OF_MAPS) or a List. One whose type lacks a
+     * field for a name isn't used, so the step's own generated step method decides: with
+     * singleRecordDataTableAsObject, it takes one record when every use of it holds one. The option has no effect with
+     * CUCUMBER_DATA_TABLE.
+     *
+     * @param step the step with the data table
+     * @param stepMethodName the name of the step's method
+     * @param parameterValues the step's quoted values
+     * @return true if the step method takes one record
+     */
+    private boolean takesOneRecord(Step step, String stepMethodName, List<String> parameterValues) {
+        String dataTableType = options.getDataTableParameterType();
+        boolean listOfMaps = LIST_OF_MAPS.name().equals(dataTableType);
+        if (!listOfMaps && !"LIST_OF_OBJECT_PARAMS".equals(dataTableType)) {
+            return false;
+        }
+
+        ElementMethodUtils.MethodSignature baseMethod = findMatchingBaseMethod(stepMethodName, parameterValues, true);
+        if (baseMethod != null && baseMethod.getParameterCount() > parameterValues.size()) {
+            TypeMirror dataTableParameter = baseMethod.getParameterType(parameterValues.size());
+            if (listOfMaps && ElementMethodUtils.isMapType(dataTableParameter)) {
+                return true;
+            }
+            TypeElement singleRecordType = listOfMaps ? null : ElementMethodUtils.customObjectTypeOf(dataTableParameter);
+            if (singleRecordType == null) {
+                // A List, or another type the step method in the base class takes its data table as
+                return false;
+            }
+            List<String> columnNames = step.getDataTable().get().getRows().get(0).getCells().stream()
+                    .map(cell -> cell.getValue().trim())
+                    .toList();
+            if (inheritedListTypeInfo(singleRecordType, columnNames).isCompatible()) {
+                return true;
+            }
+        }
+
+        return options.isSingleRecordDataTableAsObject()
+                && preComputedStepTypes.containsKey(
+                CompositeStepTypeResolver.singleRecordKey(stepMethodName, parameterValues.size()));
     }
 
     /**

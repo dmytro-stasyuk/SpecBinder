@@ -327,11 +327,12 @@ public @interface Gherkin2JUnitOptions {
      *     <li>{@link EMPTY_ELEMENT_BEHAVIOUR#FAIL FAIL} (default) — generates a test method with
      *     {@code Assertions.fail("Feature doesn't have any scenarios")}, causing the test to fail</li>
      *     <li>{@link EMPTY_ELEMENT_BEHAVIOUR#ABORT ABORT} — generates a test method with
-     *     {@code Assumptions.assumeTrue(false, "Feature has no scenarios")}, causing the test to be aborted</li>
+     *     {@code Assumptions.assumeTrue(false, "Spec has no scenarios")}, causing the test to be aborted</li>
      *     <li>{@link EMPTY_ELEMENT_BEHAVIOUR#COMPILATION_ERROR COMPILATION_ERROR} — inserts an invalid
      *     statement that prevents compilation, making empty specs a hard blocker</li>
      * </ul>
-     * The messages use the spec's keyword as written, e.g. "Ability doesn't have any scenarios".
+     * The FAIL and COMPILATION_ERROR messages use the spec's keyword as written, e.g. "Ability doesn't have any
+     * scenarios"; the ABORT message says "Spec" whatever the keyword.
      *
      * @return the behavior for specs with no Scenarios or Rules
      * @see #tagForEmptySpecs()
@@ -497,6 +498,39 @@ public @interface Gherkin2JUnitOptions {
     DATA_TABLE_PARAMETER_TYPE dataTableParameterType() default DATA_TABLE_PARAMETER_TYPE.LIST_OF_OBJECT_PARAMS;
 
     /**
+     * If set to true, a step whose data table holds one record in every use takes that record as one object instead
+     * of a List holding one element. A record is one data row of a normal table, or one value column of a vertical
+     * table.
+     * <pre>
+     * Given a registered customer:
+     *   | name  | email             |
+     *   | Alice | alice@example.com |
+     * </pre>
+     * With {@link DATA_TABLE_PARAMETER_TYPE#LIST_OF_OBJECT_PARAMS LIST_OF_OBJECT_PARAMS} the step method takes the
+     * generated record, and with {@link DATA_TABLE_PARAMETER_TYPE#LIST_OF_MAPS LIST_OF_MAPS} one map:
+     * <pre>
+     * public abstract void aRegisteredCustomer(CustomerParam customer);
+     * public abstract void aRegisteredCustomer(Map&lt;String, String&gt; data);
+     * </pre>
+     * <ul>
+     *     <li>Every use of the step method counts: in Backgrounds, Rules, Scenario Outlines and under composite
+     *     steps, whatever its keyword. A use holding no records (a header only) or several makes the step method take
+     *     a List, and then every use passes a List. At {@link Verbosity#VERBOSE VERBOSE} level the build log names
+     *     the first such use of a step whose other uses hold one record.</li>
+     *     <li>A step method in the base class decides for itself, whether this option is set or not: one taking one
+     *     object gets one record, one taking a List gets a List.</li>
+     *     <li>A composite step's method always takes its data table as a List.</li>
+     *     <li>The option has no effect with {@link DATA_TABLE_PARAMETER_TYPE#CUCUMBER_DATA_TABLE CUCUMBER_DATA_TABLE},
+     *     where the step always gets the whole table.</li>
+     * </ul>
+     * Setting it on existing specs changes the signature of every step method whose uses all hold one record, and a
+     * step method changes back to taking a List when one of its uses gets a second record.
+     *
+     * @return true if a step whose data table holds one record in every use takes that record as one object
+     */
+    boolean singleRecordDataTableAsObject() default false;
+
+    /**
      * Enables composite steps: a Given/When/Then/And/But step directly followed by one or more steps using the
      * {@code *} keyword becomes a composite step, carried out by the {@code *} steps written under it — its sub-steps.
      * The scenario reads as one business action, while the generated test still calls each sub-step's method in order.
@@ -580,7 +614,11 @@ public @interface Gherkin2JUnitOptions {
      * This can reduce duplication when the same step text appears under different keywords.
      *
      * @return true if step keywords should be included in method names, false otherwise
+     * @deprecated This option will be removed in a future release, after which step method names never include the
+     * step keyword. Leave it at its default, {@code false}, and rename step methods implemented with it on, e.g.
+     * {@code givenUserExists()} → {@code userExists()}.
      */
+    @Deprecated(forRemoval = true)
     boolean useStepKeywordInStepMethodName() default false;
 
     /**
@@ -589,7 +627,11 @@ public @interface Gherkin2JUnitOptions {
      * from textual steps in a Gherkin feature file to step method java code.
      *
      * @return true if Cucumber step annotations should be added, false otherwise
+     * @deprecated This option will be removed in a future release, after which generated step methods never carry
+     * Cucumber step annotations. Step methods that already carry them can still be matched to steps with
+     * {@link #useCucumberAnnotationsForStepMatching()}.
      */
+    @Deprecated(forRemoval = true)
     boolean addCucumberStepAnnotations() default false;
 
     /**

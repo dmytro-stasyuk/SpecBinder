@@ -28,6 +28,11 @@ public final class StepCallSiteScanner {
     private static final int ASM_API = Opcodes.ASM9;
     private static final String LAMBDA_METAFACTORY = "java/lang/invoke/LambdaMetafactory";
     private static final String LAMBDA_METHOD_PREFIX = "lambda$";
+    // The helpers the generated code calls to build a step's data table from its text, by name and descriptor: they
+    // build an argument of a step call and aren't steps themselves
+    private static final Set<String> DATA_TABLE_HELPERS = Set.of(
+            "createListOfMaps(Ljava/lang/String;)Ljava/util/List;",
+            "createDataTable(Ljava/lang/String;)Lio/cucumber/datatable/DataTable;");
 
     /** A single bytecode call site: invoked method name, plus the sub-step calls of a composite step. */
     public static final class Call {
@@ -292,11 +297,19 @@ public final class StepCallSiteScanner {
             if (opcode != Opcodes.INVOKEVIRTUAL && opcode != Opcodes.INVOKESPECIAL) {
                 return;
             }
-            if ("<init>".equals(name) || !subStepCallOwners.contains(owner)) {
+            if ("<init>".equals(name) || !subStepCallOwners.contains(owner) || isDataTableHelper(name, descriptor)) {
                 return;
             }
             calls.add(new Call(name));
         }
+    }
+
+    /**
+     * Whether a call is to one of the helpers the generated code builds a step's data table with, rather than to a
+     * step method.
+     */
+    private static boolean isDataTableHelper(String name, String descriptor) {
+        return DATA_TABLE_HELPERS.contains(name + descriptor);
     }
 
     /**
@@ -369,7 +382,7 @@ public final class StepCallSiteScanner {
             if ("<init>".equals(name) || "<clinit>".equals(name)) {
                 return;
             }
-            if (isInfrastructureOwner(owner)) {
+            if (isInfrastructureOwner(owner) || isDataTableHelper(name, descriptor)) {
                 return;
             }
             pendingCalls.add(new PendingCall(name, List.copyOf(pendingLambdaKeys)));

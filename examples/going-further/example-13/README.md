@@ -83,7 +83,7 @@ public abstract class LibraryScenarios extends LibrarySpecs {
     public class Feature_3 {
         @Test
         public void noScenariosInSpec() {
-            Assumptions.assumeTrue(false, "Feature has no scenarios");
+            Assumptions.assumeTrue(false, "Spec has no scenarios");
         }
     }
 }

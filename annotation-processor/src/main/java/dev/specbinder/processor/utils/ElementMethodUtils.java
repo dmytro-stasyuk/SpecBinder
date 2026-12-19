@@ -215,6 +215,40 @@ public class ElementMethodUtils {
     }
 
     /**
+     * Returns the class or record of a custom object type, one that isn't a standard Java type or a Cucumber type, like
+     * the record a step method takes for the one record of its data table.
+     *
+     * @param typeMirror the type to check, e.g. the type of a step method's last parameter
+     * @return the class or record, or null for any other type, a List among them
+     */
+    public static TypeElement customObjectTypeOf(TypeMirror typeMirror) {
+        if (!(typeMirror instanceof DeclaredType declaredType)
+                || !(declaredType.asElement() instanceof TypeElement typeElement)) {
+            return null;
+        }
+        ElementKind kind = typeElement.getKind();
+        String qualifiedName = typeElement.getQualifiedName().toString();
+        if ((kind != ElementKind.CLASS && kind != ElementKind.RECORD)
+                || qualifiedName.startsWith("java.") || qualifiedName.startsWith("io.cucumber.")) {
+            return null;
+        }
+        return typeElement;
+    }
+
+    /**
+     * Checks whether a type is a Map, like the one map a step method takes for the one record of its data table with
+     * the LIST_OF_MAPS data table type.
+     *
+     * @param typeMirror the type to check
+     * @return true for java.util.Map, whatever its type arguments
+     */
+    public static boolean isMapType(TypeMirror typeMirror) {
+        return typeMirror instanceof DeclaredType declaredType
+                && declaredType.asElement() instanceof TypeElement typeElement
+                && typeElement.getQualifiedName().contentEquals("java.util.Map");
+    }
+
+    /**
      * Extracts the TypeElement of the generic type argument from a List&lt;T&gt; type.
      *
      * @param typeMirror the List type (e.g., List&lt;UserParam&gt;)
