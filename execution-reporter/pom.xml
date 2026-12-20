@@ -13,7 +13,12 @@
     <properties>
         <maven.deploy.skip>false</maven.deploy.skip>
         <jackson.version>2.18.2</jackson.version>
-        <byte-buddy.version>1.15.10</byte-buddy.version>
+        <!--
+            The reporter reads each test class's bytecode with the ASM copy inside ByteBuddy, which reads class
+            files only up to the Java version that ASM copy knows: 1.18.17 reads up to Java 28. An older one makes
+            the reporter fail on a test class compiled for a newer Java, and write no report.
+        -->
+        <byte-buddy.version>1.18.17</byte-buddy.version>
         <!-- Coverage gate for this module (overrides parent defaults). -->
         <jacoco.line.coverage>0.88</jacoco.line.coverage>
         <jacoco.branch.coverage>0.72</jacoco.branch.coverage>
@@ -87,6 +92,17 @@
             <version>${junit.jupiter.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!--
+            Jupiter params is 'provided' for the same reason: every Scenario Outline SpecBinder
+            generates is a @ParameterizedTest, so a consumer with outlines always has it. The
+            reporter reads an outline row's values from the method's @CsvSource.
+        -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-params</artifactId>
+            <version>${junit.jupiter.version}</version>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
@@ -126,20 +142,14 @@
         </dependency>
 
         <!--
-            Test dependencies. Note: we do NOT redeclare junit-platform-launcher here —
-            it is already declared as 'provided' above, and 'provided' scope is on the test
-            classpath too. Redeclaring with scope=test would override (Maven picks the last
-            declaration), demoting it off the compile classpath.
+            Test dependencies. Note: we do NOT redeclare junit-platform-launcher or
+            junit-jupiter-params here — they are already declared as 'provided' above, and
+            'provided' scope is on the test classpath too. Redeclaring with scope=test would
+            override (Maven picks the last declaration), demoting them off the compile classpath.
         -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>${junit.jupiter.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter-params</artifactId>
             <version>${junit.jupiter.version}</version>
             <scope>test</scope>
         </dependency>

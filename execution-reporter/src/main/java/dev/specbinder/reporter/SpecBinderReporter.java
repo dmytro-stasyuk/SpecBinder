@@ -497,7 +497,8 @@ public class SpecBinderReporter implements
             row.setStatus(status);
             row.setStartedAt(startedAt);
             row.setDurationMs(durationMs);
-            Map<String, String> examplesRow = parseExamplesRow(context.getDisplayName());
+            Integer rowIndex = exampleRowIndexOf(context);
+            Map<String, String> examplesRow = rowIndex == null ? null : ExamplesRowReader.read(testMethod, rowIndex);
             row.setExamplesRow(examplesRow);
             if (outline.getScenarioHash() != null) {
                 row.setRowHash(RowHasher.hash(examplesRow));
@@ -1597,38 +1598,6 @@ public class SpecBinderReporter implements
             cls = next;
         }
         return Optional.empty();
-    }
-
-    /**
-     * Parse the leaf display name of a parameterized invocation produced by
-     * {@code @CsvSource(useHeadersInDisplayName = true)} — format
-     * {@code "Example: [header = value, header = value, ...]"}. Only the
-     * bracketed segment is used, so the leading label is irrelevant.
-     * <p>
-     * JUnit passes an empty cell as {@code null} and shows it as {@code null}, so a value of {@code null} is recorded
-     * as the empty cell the spec shows: that is what lets the row be matched to its line in the spec. A cell holding
-     * the text {@code null} is recorded as empty too, as the display name doesn't tell the two apart.
-     */
-    static Map<String, String> parseExamplesRow(String displayName) {
-        if (displayName == null) {
-            return null;
-        }
-        int open = displayName.indexOf('[');
-        int close = displayName.lastIndexOf(']');
-        if (open < 0 || close <= open) {
-            return null;
-        }
-        String inner = displayName.substring(open + 1, close);
-        Map<String, String> row = new LinkedHashMap<>();
-        for (String pair : inner.split(", ")) {
-            int eq = pair.indexOf(" = ");
-            if (eq < 0) {
-                return null;
-            }
-            String value = pair.substring(eq + 3);
-            row.put(pair.substring(0, eq), "null".equals(value) ? "" : value);
-        }
-        return row.isEmpty() ? null : row;
     }
 
     /**

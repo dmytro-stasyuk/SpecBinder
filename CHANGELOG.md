@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - A data table with a header row but no data rows now reaches its step as an empty list. With the default generated row types, the call used to leave the table out, so the generated test class didn't compile.
 - In the execution report, a scenario with a data table passed as a list of maps (`dataTableParameterType = LIST_OF_MAPS`) no longer gets an extra step entry that shifts the Gherkin text of every following step by one. The table also gets the right columns, so the SpecBinder IntelliJ plugin draws its cells instead of leaving them empty.
 - The execution report of a spec with a step taking a Cucumber `DataTable` (`dataTableParameterType = CUCUMBER_DATA_TABLE`) is now written; such a step used to stop the whole report from being written. The table is recorded as written in the spec.
+- In the execution report, each Scenario Outline row now records the values of its Examples row as the spec holds them, on JUnit 6 too. Under JUnit 6 the values were recorded in quotes, and on any JUnit version a row with a value holding a comma, such as `20009, 20010`, was recorded with no values at all, so the SpecBinder IntelliJ plugin showed such rows as not executed and didn't link them to their lines in the spec. A cell holding the text `null` is now recorded as `null` rather than as an empty cell.
+- The execution report is now written for test classes compiled for Java 25. The reporter couldn't read their bytecode and wrote no report at all.
 
 ### Removed
 
