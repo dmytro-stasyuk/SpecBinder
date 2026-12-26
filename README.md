@@ -455,6 +455,13 @@ public class CartFeatureTest extends CartFeature {
 
 + Scenario's keyword & title are put into the value of the @DisplayName annotation.
 
++ A scenario can open with any English word for Scenario: Gherkin's own `Scenario:` and `Example:`, and
+  `Counter Example:`, which SpecBinder adds with nothing to configure, for an Example that shows where a Rule stops
+  applying. It is an English keyword, so it works wherever English keywords do (see *Keywords in other languages*
+  below), and the display name keeps the word the spec uses — `Counter Example: an order to Norway` gives
+  `@DisplayName("Counter Example: an order to Norway")`. Like `Scenario:`, it runs once for each row of an
+  `Examples` table placed under it.
+
 + If scenario additionally has description lines then those are put into a JavaDoc comment
   above the test method.
 
@@ -1899,7 +1906,8 @@ public class CartFeatureTest extends CartFeature {
   ```
 
 * **Added or replacing:** synonyms are accepted next to a keyword's usual words; with `replace = true` they are its
-  only words, so above neither `Feature:` nor `User Story:` and `Narrative:` start a spec any more.
+  only words, so above neither `Feature:` nor `User Story:` and `Narrative:` start a spec any more. A `replace = true`
+  Scenario entry turns `Counter Example:` off in the same way, along with `Scenario:` and `Example:`.
 * **On top of every language:** synonyms apply to specs read with `keywordLanguages` and to specs with a
   `# language:` header alike.
 * **A synonym takes its word over:** a synonym that is another keyword's word in a configured language means the

@@ -19,7 +19,7 @@ enum KeywordKind {
     FEATURE("Feature", "Feature", true, GherkinDialect::getFeatureKeywords, List.of("User Story", "Narrative")),
     RULE("Rule", "Rule", true, GherkinDialect::getRuleKeywords, List.of()),
     BACKGROUND("Background", "Background", true, GherkinDialect::getBackgroundKeywords, List.of()),
-    SCENARIO("Scenario", "Scenario", true, GherkinDialect::getScenarioKeywords, List.of()),
+    SCENARIO("Scenario", "Scenario", true, GherkinDialect::getScenarioKeywords, List.of("Counter Example")),
     SCENARIO_OUTLINE("Scenario Outline", "Scenario Outline", true, GherkinDialect::getScenarioOutlineKeywords,
             List.of()),
     EXAMPLES("Examples", "Examples", true, GherkinDialect::getExamplesKeywords, List.of()),

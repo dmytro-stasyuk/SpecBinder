@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 ### Added
 
 - A step whose data table holds one record in every use can now take that record as one object instead of a one-element `List`, like `aRegisteredCustomer(CustomerParam customer)`, with `@Gherkin2JUnitOptions(singleRecordDataTableAsObject = true)`. A step with a use holding no records or several still takes a `List`, and a step method written in the base class decides for itself, with or without the option. Turning the option on changes the signature of existing step methods whose uses all hold one record.
+- A scenario in an English spec can now open with `Counter Example:` instead of `Scenario:` or `Example:`, with nothing to configure, and its test's display name keeps the word, e.g. `Counter Example: an order to Norway`.
 
 ### Changed
 
