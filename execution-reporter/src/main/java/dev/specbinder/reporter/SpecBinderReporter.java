@@ -10,6 +10,7 @@ import dev.specbinder.reporter.internal.SourceFeatureReader.ParsedFeature;
 import dev.specbinder.reporter.internal.SourceFeatureReader.ParsedScenario;
 import dev.specbinder.reporter.internal.SourceFeatureReader.ParsedSubStep;
 import dev.specbinder.reporter.internal.SourceFeatureReader.StepBlockArgument;
+import dev.specbinder.specreader.ParameterNames;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.TestReporter;
@@ -18,7 +19,9 @@ import org.junit.jupiter.api.extension.*;
 import java.io.IOException;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -1359,9 +1362,14 @@ public class SpecBinderReporter implements
     }
 
     /**
-     * Pairs each source-order header with the matching field name on the runtime row POJOs.
-     * Field name comes from {@link Class#getDeclaredFields()} in declaration order — SpecBinder's
-     * generated POJO declares fields in source-column order so position-based pairing is faithful.
+     * Pairs each of the spec's headers, in the spec's order, with the field of the runtime row objects its column was
+     * passed into, which is the key of that value in each row of the report. The field is the one named after the
+     * header ({@link ParameterNames#toParameterName}), as the generated code names a row record's components and
+     * matches a row class's constructor parameters. Position is no guide: SpecBinder generates one record for the
+     * data tables of steps that end alike, holding the columns of all of them, so a table with fewer of those columns,
+     * or the same ones in another order, does not line up with the record's fields. A header that names no field
+     * falls back to the field in its own position, if no other header has taken it by name; a header left with
+     * neither is left out. Field names come from {@link Class#getDeclaredFields()}, as the report writer reads them.
      * Rows that are maps (LIST_OF_MAPS) are keyed by the headers themselves, so each header is its own field.
      * Returns {@code null} (omit {@code columns}) when there are no headers in the spec
      * (headerless table) or when the runtime value is empty or not a list of rows.
@@ -1377,25 +1385,43 @@ public class SpecBinderReporter implements
         if (firstRow == null) {
             return null;
         }
-        List<String> fieldNames = new ArrayList<>();
         if (firstRow instanceof Map<?, ?>) {
             // A row that is a map is keyed by the headers as written
-            fieldNames.addAll(headers);
-        } else {
-            for (java.lang.reflect.Field f : firstRow.getClass().getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-                fieldNames.add(f.getName());
-            }
+            return pairedColumns(headers, headers);
+        }
+        List<String> fieldNames = new ArrayList<>();
+        for (Field f : firstRow.getClass().getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            fieldNames.add(f.getName());
         }
         if (fieldNames.isEmpty()) {
             return null;
         }
-        int n = Math.min(headers.size(), fieldNames.size());
-        List<Map<String, String>> columns = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
+        List<String> fieldOfHeader = new ArrayList<>(Collections.nCopies(headers.size(), (String) null));
+        Set<String> taken = new HashSet<>();
+        for (int i = 0; i < headers.size(); i++) {
+            String named = ParameterNames.toParameterName(headers.get(i));
+            if (fieldNames.contains(named) && taken.add(named)) {
+                fieldOfHeader.set(i, named);
+            }
+        }
+        // A header naming no field, as in a row class whose fields are named otherwise, takes the one in its position
+        for (int i = 0; i < headers.size() && i < fieldNames.size(); i++) {
+            if (fieldOfHeader.get(i) == null && taken.add(fieldNames.get(i))) {
+                fieldOfHeader.set(i, fieldNames.get(i));
+            }
+        }
+        return pairedColumns(headers, fieldOfHeader);
+    }
+
+    /** The {@code columns} entries of the headers paired with a field, in the headers' order. */
+    private static List<Map<String, String>> pairedColumns(List<String> headers, List<String> fieldOfHeader) {
+        List<Map<String, String>> columns = new ArrayList<>(headers.size());
+        for (int i = 0; i < headers.size(); i++) {
+            if (fieldOfHeader.get(i) == null) continue;
             LinkedHashMap<String, String> col = new LinkedHashMap<>();
             col.put("header", headers.get(i));
-            col.put("field", fieldNames.get(i));
+            col.put("field", fieldOfHeader.get(i));
             columns.add(col);
         }
         return columns;
