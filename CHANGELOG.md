@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 ### Fixed
 
 - In the execution report, a data table now shows each value under its own column when its row record is shared with tables of other columns, as when several steps end alike. A table with fewer of the record's columns, or the same ones in another order, used to pair its headers with the wrong fields, so the SpecBinder IntelliJ plugin showed values under the wrong column or cells as empty.
+- Steps whose data tables share a row record, as when several steps end alike, can now write a column's name differently, like `first name` in one table and `First Name` in another. The record used to get that field twice, so the generated test class didn't compile.
 
 ### Removed
 

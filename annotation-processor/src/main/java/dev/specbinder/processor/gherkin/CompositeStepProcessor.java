@@ -464,7 +464,7 @@ class CompositeStepProcessor implements LoggingSupport, OptionsSupport {
      * Returns the class of a column of a generated row type, as typed when the data tables were collected.
      */
     private static Class<?> generatedColumnClass(RecordMetadata recordMetadata, String column) {
-        int columnIndex = recordMetadata != null ? recordMetadata.getColumnNames().indexOf(column) : -1;
+        int columnIndex = recordMetadata != null ? recordMetadata.indexOfColumn(column) : -1;
         String columnType = columnIndex >= 0 ? recordMetadata.getColumnTypes().get(columnIndex) : "String";
         return switch (columnType) {
             case "Boolean" -> Boolean.class;

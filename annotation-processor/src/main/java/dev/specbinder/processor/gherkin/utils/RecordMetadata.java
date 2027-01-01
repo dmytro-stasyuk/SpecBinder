@@ -1,6 +1,7 @@
 package dev.specbinder.processor.gherkin.utils;
 
 import dev.specbinder.processor.utils.ConstructorMappingUtils;
+import dev.specbinder.processor.utils.ParameterNamingUtils;
 
 import javax.lang.model.element.TypeElement;
 import java.util.ArrayList;
@@ -39,14 +40,15 @@ public class RecordMetadata {
 
     /**
      * Merges columns from a data table into this record.
-     * Maintains insertion order and deduplicates column names.
+     * Maintains insertion order. Columns whose names give the same field name, e.g. "first name" and "First Name",
+     * are one column, kept under the name it was first written with.
      * All columns are currently treated as String type.
      *
      * @param newColumns the list of column names to merge
      */
     public void mergeColumns(List<String> newColumns) {
         for (String column : newColumns) {
-            if (!columnNames.contains(column)) {
+            if (indexOfColumn(column) < 0) {
                 columnNames.add(column);
                 columnTypes.add("String");
             }
@@ -55,7 +57,8 @@ public class RecordMetadata {
 
     /**
      * Merges columns with their inferred types from a data table into this record.
-     * Maintains insertion order and deduplicates column names.
+     * Maintains insertion order. Columns whose names give the same field name, e.g. "first name" and "First Name",
+     * are one column, kept under the name it was first written with.
      * If a column already exists with a different type, the type is updated to String
      * to ensure compatibility with all usages.
      *
@@ -74,7 +77,7 @@ public class RecordMetadata {
             String column = newColumns.get(i);
             String type = newTypes.get(i);
 
-            int existingIndex = columnNames.indexOf(column);
+            int existingIndex = indexOfColumn(column);
             if (existingIndex >= 0) {
                 // Column already exists - check if types match
                 String existingType = columnTypes.get(existingIndex);
@@ -106,6 +109,35 @@ public class RecordMetadata {
      */
     public List<String> getColumnNames() {
         return columnNames;
+    }
+
+    /**
+     * Returns the index of this record's column that gives the same field name as the given column name, e.g. the
+     * column "first name" for "First Name".
+     *
+     * @param columnName the column name, as written in a data table
+     * @return the index of the column, or -1 when this record has no such column
+     */
+    public int indexOfColumn(String columnName) {
+        return indexOfSameField(columnNames, columnName);
+    }
+
+    /**
+     * Returns the index of the column name in the list that gives the same field name as the given column name, e.g.
+     * "first name" for "First Name". The columns of different data tables for one record can be written differently.
+     *
+     * @param columnNames the column names to look in, e.g. the header of a data table
+     * @param columnName the column name to look for
+     * @return the index of the first column name giving the same field name, or -1 when there is none
+     */
+    public static int indexOfSameField(List<String> columnNames, String columnName) {
+        String fieldName = ParameterNamingUtils.toMethodParameterName(columnName);
+        for (int i = 0; i < columnNames.size(); i++) {
+            if (ParameterNamingUtils.toMethodParameterName(columnNames.get(i)).equals(fieldName)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**

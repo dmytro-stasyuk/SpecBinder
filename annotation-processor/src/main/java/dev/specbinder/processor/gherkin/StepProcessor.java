@@ -1209,7 +1209,9 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                             for (int i = 0; i < constructorParams.size(); i++) {
                                 String mappedColumnName = paramIndexToColumnName.get(i);
                                 if (mappedColumnName != null) {
-                                    int columnIndex = columnNames.indexOf(mappedColumnName);
+                                    // This data table can write the column's name differently, e.g. "First Name"
+                                    // for "first name"
+                                    int columnIndex = RecordMetadata.indexOfSameField(columnNames, mappedColumnName);
                                     if (columnIndex >= 0 && columnIndex < cells.size()) {
                                         String cellValue = cells.get(columnIndex).getValue().trim();
                                         ValueExpression parentStepReference = parentStepReferenceExpression(cellValue);
@@ -1262,8 +1264,10 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                 // Get TypeMirror for the inferred column type
                                 TypeMirror targetType = getTypeMirrorForColumnType(columnType);
 
-                                // Find column index in the current data table
-                                int columnIndex = columnNames.indexOf(recordColumnNames.get(i));
+                                // Find column index in the current data table, which can write the column's name
+                                // differently, e.g. "First Name" for "first name"
+                                String recordColumnName = recordColumnNames.get(i);
+                                int columnIndex = RecordMetadata.indexOfSameField(columnNames, recordColumnName);
                                 if (columnIndex >= 0 && columnIndex < cells.size()) {
                                     String cellValue = cells.get(columnIndex).getValue().trim();
                                     ValueExpression parentStepReference = parentStepReferenceExpression(cellValue);
@@ -1767,7 +1771,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         if (recordMetadata == null || columnName == null) {
             return null;
         }
-        int idx = recordMetadata.getColumnNames().indexOf(columnName);
+        int idx = recordMetadata.indexOfColumn(columnName);
         if (idx < 0 || idx >= recordMetadata.getColumnTypes().size()) {
             return null;
         }
