@@ -231,13 +231,7 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
             specName = "";
         }
         String keyword = spec.getKeyword().trim();
-        String displayNameValue;
-        if (options.isAddSourceLineNumbers()) {
-            long line = spec.getLocation().getLine();
-            displayNameValue = keyword + " [" + line + "]:" + specName;
-        } else {
-            displayNameValue = keyword + ":" + specName;
-        }
+        String displayNameValue = keyword + ":" + specName;
         specClassBuilder.addAnnotation(AnnotationSpec
                 .builder(DisplayName.class)
                 .addMember("value", "\"" + JavaDocUtils.escapeForJavaPoet(displayNameValue) + "\"")

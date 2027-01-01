@@ -386,36 +386,6 @@ public @interface Gherkin2JUnitOptions {
     Verbosity verbosity() default Verbosity.NORMAL;
 
     /**
-     * If set to true, the generator will embed source line numbers from the feature file
-     * into the generated test code in two ways:
-     * <ul>
-     *     <li>Line numbers are embedded in {@code @DisplayName} annotations on Scenario test methods,
-     *     Rule {@code @Nested} inner classes, and Background {@code @BeforeEach} methods</li>
-     *     <li>Line numbers are added as a prefix in the block comments above step method calls</li>
-     * </ul>
-     * <p>
-     * An example of what the generated code would look like is:
-     * <pre>
-     *     &#64;Test
-     *     &#64;Order(1)
-     *     &#64;DisplayName("Scenario [2]: Successful login")
-     *     public void scenario_1() {
-     *        &#47;*
-     *          * [3] Given user exists
-     *          *&#47;
-     *         userExists();
-     *         &#47;*
-     *           * [4] When user clicks button
-     *           *&#47;
-     *          userClicksButton();
-     *      }
-     *     </pre>
-     *
-     * @return true if source line numbers should be added, false otherwise
-     */
-    boolean addSourceLineNumbers() default false;
-
-    /**
      * Controls whether the generated test class is abstract or concrete, determining how step methods are generated
      * and where they should be implemented.
      * <p>

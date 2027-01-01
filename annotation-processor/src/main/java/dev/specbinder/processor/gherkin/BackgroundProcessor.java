@@ -155,19 +155,10 @@ class BackgroundProcessor implements LoggingSupport, OptionsSupport, BaseTypeSup
         String backgroundName = background.getName();
         String displayNameValue;
         if (StringUtils.isBlank(backgroundName)) {
-            if (options.isAddSourceLineNumbers()) {
-                displayNameValue = background.getKeyword() + " [" + background.getLocation().getLine() + "]:";
-            } else {
-                displayNameValue = background.getKeyword() + ":";
-            }
+            displayNameValue = background.getKeyword() + ":";
         } else {
             backgroundName = backgroundName.replaceAll("\"", "\\\\\"");
-            if (options.isAddSourceLineNumbers()) {
-                displayNameValue = background.getKeyword() + " [" + background.getLocation().getLine() + "]: "
-                        + backgroundName;
-            } else {
-                displayNameValue = background.getKeyword() + ": " + backgroundName;
-            }
+            displayNameValue = background.getKeyword() + ": " + backgroundName;
         }
         AnnotationSpec displayNameAnnotation = AnnotationSpec
                 .builder(DisplayName.class)

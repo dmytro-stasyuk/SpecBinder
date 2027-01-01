@@ -685,15 +685,11 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
      *
      * @param scenarioMethodBuilder the method builder to append the comment lines to
      * @param step the Gherkin step to render
-     * @param options the generator options controlling source-line and DataTable rendering
+     * @param options the generator options controlling DataTable rendering
      */
     static void appendStepCommentLines(MethodSpec.Builder scenarioMethodBuilder, Step step, GeneratorOptions options) {
         String stepFirstLine = step.getKeyword() + step.getText();
-        if (options.isAddSourceLineNumbers()) {
-            scenarioMethodBuilder.addCode("\n * [$L] $L", step.getLocation().getLine(), stepFirstLine);
-        } else {
-            scenarioMethodBuilder.addCode("\n * $L", stepFirstLine);
-        }
+        scenarioMethodBuilder.addCode("\n * $L", stepFirstLine);
         for (String tableLine : dataTableCommentLines(step, options)) {
             scenarioMethodBuilder.addCode("\n *   $L", tableLine);
         }

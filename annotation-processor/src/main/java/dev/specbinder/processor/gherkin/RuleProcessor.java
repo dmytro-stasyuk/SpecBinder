@@ -143,13 +143,7 @@ class RuleProcessor implements LoggingSupport, OptionsSupport, BaseTypeSupport {
             }
         }
         String ruleKeyword = rule.getKeyword().trim();
-        String displayNameValue;
-        if (options.isAddSourceLineNumbers()) {
-            long line = rule.getLocation().getLine();
-            displayNameValue = ruleKeyword + " [" + line + "]:" + ruleName;
-        } else {
-            displayNameValue = ruleKeyword + ":" + ruleName;
-        }
+        String displayNameValue = ruleKeyword + ":" + ruleName;
         nestedRuleClassBuilder.addAnnotation(
                 AnnotationSpec.builder(DisplayName.class)
                         .addMember("value", "\"" + JavaDocUtils.escapeForJavaPoet(displayNameValue) + "\"")

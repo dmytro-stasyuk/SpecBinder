@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Removed
 
+- **⚠️ BREAKING:** The `addSourceLineNumbers` option, which put spec line numbers into display names and step comments, is removed. A marker or base class that sets it no longer compiles until the setting is deleted.
+
 ## [2026.55.0] - 2026-12-28
 
 ### Added

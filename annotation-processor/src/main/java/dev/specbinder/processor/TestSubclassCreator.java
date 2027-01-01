@@ -790,12 +790,7 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
                 } else {
                     featureName = "";
                 }
-                if (options.isAddSourceLineNumbers()) {
-                    long line = feature.getLocation().getLine();
-                    displayNameValue = featureKeyword + " [" + line + "]:" + featureName;
-                } else {
-                    displayNameValue = featureKeyword + ":" + featureName;
-                }
+                displayNameValue = featureKeyword + ":" + featureName;
             } else {
                 displayNameValue = featureFilePathForParsing.substring(
                         featureFilePathForParsing.lastIndexOf("/") + 1,

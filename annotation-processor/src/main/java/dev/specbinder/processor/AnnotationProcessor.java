@@ -601,8 +601,6 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
                 fmtString(resolved.getClassSuffixIfConcrete()), fmtString(defaults.getClassSuffixIfConcrete()), overridden, defaulted);
         putOption("classSuffixIfAbstract",
                 fmtString(resolved.getClassSuffixIfAbstract()), fmtString(defaults.getClassSuffixIfAbstract()), overridden, defaulted);
-        putOption("addSourceLineNumbers",
-                fmtBool(resolved.isAddSourceLineNumbers()), fmtBool(defaults.isAddSourceLineNumbers()), overridden, defaulted);
         putOption("emptyScenarioBehavior",
                 fmtEnumName(resolved.getEmptyScenarioBehavior()), fmtEnumName(defaults.getEmptyScenarioBehavior()), overridden, defaulted);
         putOption("emptyRuleBehavior",

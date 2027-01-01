@@ -34,12 +34,6 @@ public class GeneratorOptions {
     private final String classSuffixIfAbstract;
 
     /**
-     * If set to true, the generator will embed source line numbers from the feature file into
-     * {@code @DisplayName} annotations and step block comments in the generated test code.
-     */
-    private final boolean addSourceLineNumbers;
-
-    /**
      * Controls how the generator handles Scenarios that contain no steps.
      * Valid values: "FAIL", "ABORT", "COMPILATION_ERROR"
      */
@@ -239,7 +233,6 @@ public class GeneratorOptions {
         this.shouldBeAbstract = true;
         this.classSuffixIfConcrete = "Test";
         this.classSuffixIfAbstract = "Scenarios";
-        this.addSourceLineNumbers = false;
         this.emptyScenarioBehavior = FAIL.name();
         this.emptyRuleBehavior = FAIL.name();
         this.unimplementedStepBehavior = FAIL.name();
@@ -276,7 +269,6 @@ public class GeneratorOptions {
      * @param shouldBeAbstract             see {@link #shouldBeAbstract}
      * @param classSuffixIfConcrete        see {@link #classSuffixIfConcrete}
      * @param classSuffixIfAbstract        see {@link #classSuffixIfAbstract}
-     * @param addSourceLineNumbers         see {@link #addSourceLineNumbers}
      * @param emptyScenarioBehavior        see {@link #emptyScenarioBehavior}
      * @param emptyRuleBehavior            see {@link #emptyRuleBehavior}
      * @param unimplementedStepBehavior    see {@link #unimplementedStepBehavior}
@@ -310,7 +302,6 @@ public class GeneratorOptions {
             boolean shouldBeAbstract,
             String classSuffixIfConcrete,
             String classSuffixIfAbstract,
-            boolean addSourceLineNumbers,
             String emptyScenarioBehavior,
             String emptyRuleBehavior,
             String unimplementedStepBehavior,
@@ -343,7 +334,6 @@ public class GeneratorOptions {
         this.shouldBeAbstract = shouldBeAbstract;
         this.classSuffixIfConcrete = classSuffixIfConcrete;
         this.classSuffixIfAbstract = classSuffixIfAbstract;
-        this.addSourceLineNumbers = addSourceLineNumbers;
         this.emptyScenarioBehavior = emptyScenarioBehavior;
         this.emptyRuleBehavior = emptyRuleBehavior;
         this.unimplementedStepBehavior = unimplementedStepBehavior;

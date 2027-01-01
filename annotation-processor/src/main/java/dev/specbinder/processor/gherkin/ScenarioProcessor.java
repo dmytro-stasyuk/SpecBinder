@@ -378,13 +378,7 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
                 scenarioName = " " + scenarioName;
             }
         }
-        String displayNameValue;
-        if (options.isAddSourceLineNumbers()) {
-            long line = scenario.getLocation().getLine();
-            displayNameValue = scenarioKeyword + " [" + line + "]:" + scenarioName;
-        } else {
-            displayNameValue = scenarioKeyword + ":" + scenarioName;
-        }
+        String displayNameValue = scenarioKeyword + ":" + scenarioName;
         AnnotationSpec displayNameAnnotation = AnnotationSpec
                 .builder(DisplayName.class)
                 .addMember("value", "\"" + JavaDocUtils.escapeForJavaPoet(displayNameValue) + "\"")

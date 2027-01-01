@@ -76,7 +76,6 @@ public class Gherkin2JUnitOptionsResolver {
         boolean shouldBeAbstract = true;
         String classSuffixIfConcrete = "Test";
         String classSuffixIfAbstract = "Scenarios";
-        boolean addSourceLineNumbers = false;
         String emptyScenarioBehavior = FAIL.name();
         String emptyRuleBehavior = FAIL.name();
         String unimplementedStepBehavior = FAIL.name();
@@ -138,9 +137,6 @@ public class Gherkin2JUnitOptionsResolver {
                         break;
                     case "classSuffixIfAbstract":
                         classSuffixIfAbstract = (String) value;
-                        break;
-                    case "addSourceLineNumbers":
-                        addSourceLineNumbers = (Boolean) value;
                         break;
                     case "emptyScenarioBehavior":
                         if (value instanceof VariableElement) {
@@ -279,7 +275,6 @@ public class Gherkin2JUnitOptionsResolver {
                 shouldBeAbstract,
                 classSuffixIfConcrete,
                 classSuffixIfAbstract,
-                addSourceLineNumbers,
                 emptyScenarioBehavior,
                 emptyRuleBehavior,
                 unimplementedStepBehavior,
@@ -431,7 +426,6 @@ public class Gherkin2JUnitOptionsResolver {
                 options.shouldBeAbstract(),
                 options.classSuffixIfConcrete(),
                 options.classSuffixIfAbstract(),
-                options.addSourceLineNumbers(),
                 options.emptyScenarioBehavior().name(),
                 options.emptyRuleBehavior().name(),
                 options.unimplementedStepBehavior().name(),

@@ -1954,7 +1954,6 @@ All configuration is provided via the `@Gherkin2JUnitOptions` annotation. You ca
 | `useStepKeywordInStepMethodName`        | boolean  | `false`                  | **(deprecated, to be removed)** Include Given/When/Then keyword as a prefix in step method names                                                          |
 | `addCucumberStepAnnotations`            | boolean  | `false`                  | **(deprecated, to be removed)** Add `@Given`/`@When`/`@Then` Cucumber annotations to step methods                                                        |
 | `useCucumberAnnotationsForStepMatching` | boolean  | `false`                  | Use Cucumber annotations for step matching when present in base class                                                                                     |
-| `addSourceLineNumbers`                  | boolean  | `false`                  | Embed source line numbers from the spec file into generated code: line numbers in `@DisplayName` annotations and `[N]` prefixes in step block comments |
 | `useQualifiedEnumConstants`             | boolean  | `false`                  | Use fully qualified enum constant names in generated code                                                                                                 |
 | `emitScenarioHash`                      | boolean  | `true`                   | Emit a `@ScenarioHash("…")` annotation carrying a SHA-256 of each scenario's executable content                                                          |
 | `verbosity`                             | enum     | `NORMAL`                 | Build log verbosity during annotation processing: `SILENT`, `NORMAL`, `VERBOSE`, or `DEBUG`                                                              |
@@ -2080,7 +2079,7 @@ generated field names and test method parameter names.
   at column zero.
 * **Emptied lines are dropped.** Any line left holding only whitespace once a match is removed disappears
   entirely, so deleting a table row does not leave a gap that would terminate the table. This shifts the
-  source line numbers of everything below it, which affects `addSourceLineNumbers` output.
+  line numbers of everything below it.
 * **`stripBetweenPatterns` is applied before `stripPatterns`**, so a span still disappears wholesale even
   when a pattern would also have matched its markers individually. Within `stripPatterns`, entries are
   applied in the order declared.
