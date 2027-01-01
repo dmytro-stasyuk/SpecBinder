@@ -4,6 +4,7 @@ import com.palantir.javapoet.AnnotationSpec;
 import com.palantir.javapoet.ClassName;
 import com.palantir.javapoet.MethodSpec;
 import com.palantir.javapoet.TypeSpec;
+import dev.specbinder.annotations.output.SpecMethodOrderer;
 import dev.specbinder.processor.config.GeneratorOptions;
 import dev.specbinder.processor.exception.ProcessingException;
 import dev.specbinder.processor.gherkin.utils.BackgroundStepCollector;
@@ -124,11 +125,12 @@ class RuleProcessor implements LoggingSupport, OptionsSupport, BaseTypeSupport {
         }
 
         /*
-          add {@link TestMethodOrder} annotation
+          add {@link TestMethodOrder} annotation: SpecMethodOrderer keeps the spec's order without running the Rule's
+          scenarios one at a time, so they run at the same time whenever the spec's scenarios do
          */
         nestedRuleClassBuilder.addAnnotation(AnnotationSpec
                 .builder(TestMethodOrder.class)
-                .addMember("value", "$T.class", ClassName.get(MethodOrderer.OrderAnnotation.class))
+                .addMember("value", "$T.class", ClassName.get(SpecMethodOrderer.class))
                 .build()
         );
 

@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - A data table or Examples table that repeats a column name, or leaves one empty, is now reported rather than crashing the generator or silently losing a value: the generated class doesn't compile at that field, or a table read as maps fails its test.
 - A Scenario Outline placeholder inside longer text is now filled in as written, whatever its column name or value holds. A column like `price (USD)` used to stay unfilled, and a value like `$100` made the test throw.
 - A Scenario Outline placeholder used as a data table column name, like `<contact>`, is now reported: the generated class doesn't compile at that field. The step used to get the same fixed field in every example, never the example's value.
+- A Rule's scenarios, and those of each spec in a file holding several, now run at the same time when the spec's scenarios do, as with `@Execution(CONCURRENT)` on the marker. They always ran one after another.
 
 ### Removed
 

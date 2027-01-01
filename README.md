@@ -136,6 +136,7 @@ package specs;
 import dev.specbinder.annotations.output.ScenarioHash;
 import dev.specbinder.annotations.output.SourceFilePath;
 import dev.specbinder.annotations.output.SpecDisplayNameGenerator;
+import dev.specbinder.annotations.output.SpecMethodOrderer;
 import java.lang.Integer;
 import java.lang.String;
 import java.math.BigDecimal;
@@ -190,7 +191,7 @@ public abstract class CartScenarios extends CartFeature {
 
     @Nested
     @Order(1)
-    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @TestMethodOrder(SpecMethodOrderer.class)
     @DisplayName("Rule: Free shipping applies to orders over €50")
     public class Rule_1 {
         @Test
@@ -415,7 +416,7 @@ public class CartFeatureTest extends CartFeature {
     @Nested
     @Order(1)
     @Tag("new")
-    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @TestMethodOrder(SpecMethodOrderer.class)
     @DisplayName("Rule: Cannot checkout with an empty cart")
     public class Rule_1 {
         @Test
@@ -430,7 +431,7 @@ public class CartFeatureTest extends CartFeature {
     @Nested
     @Order(2)
     @Tag("new")
-    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @TestMethodOrder(SpecMethodOrderer.class)
     @DisplayName("Rule: Free shipping applies when subtotal is at least €50")
     public class Rule_2 {
         @Test
@@ -507,7 +508,7 @@ public class CartFeatureTest extends CartFeature {
 
     @Nested
     @Order(1)
-    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @TestMethodOrder(SpecMethodOrderer.class)
     @DisplayName("Rule: Free shipping applies when subtotal is at least €50")
     public class Rule_1 {
         /**
@@ -712,7 +713,7 @@ public class CartFeatureTest extends CartFeature {
 
     @Nested
     @Order(1)
-    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @TestMethodOrder(SpecMethodOrderer.class)
     @DisplayName("Rule: Free shipping applies when subtotal is at least €50")
     public class Rule_1 {
         @Test
@@ -899,7 +900,7 @@ public class CartFeatureTest extends CartFeature {
 
     @Nested
     @Order(1)
-    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @TestMethodOrder(SpecMethodOrderer.class)
     @DisplayName("Rule: Free shipping applies when subtotal is at least €50")
     public class Rule_1 {
         /**
@@ -1007,7 +1008,7 @@ public class CartFeatureTest extends CartFeature {
 
     @Nested
     @Order(1)
-    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @TestMethodOrder(SpecMethodOrderer.class)
     @DisplayName("Rule: Free shipping applies when subtotal is at least €50")
     public class Rule_1 {
         @BeforeEach
@@ -1765,6 +1766,7 @@ Feature: Shopping cart totals and shipping
 package org.mycompany.app;
 
 import dev.specbinder.annotations.output.SourceFilePath;
+import dev.specbinder.annotations.output.SpecMethodOrderer;
 
 import java.lang.String;
 import javax.annotation.processing.Generated;
@@ -1796,7 +1798,7 @@ public class CartFeatureTest extends CartFeature {
 
     @Nested
     @Order(1)
-    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @TestMethodOrder(SpecMethodOrderer.class)
     @Tag("ui")
     @DisplayName("Rule: Free shipping applies when subtotal is at least €50")
     public class Rule_1 {

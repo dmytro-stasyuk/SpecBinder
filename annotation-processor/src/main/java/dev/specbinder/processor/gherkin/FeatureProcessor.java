@@ -4,6 +4,7 @@ import com.palantir.javapoet.AnnotationSpec;
 import com.palantir.javapoet.ClassName;
 import com.palantir.javapoet.MethodSpec;
 import com.palantir.javapoet.TypeSpec;
+import dev.specbinder.annotations.output.SpecMethodOrderer;
 import dev.specbinder.processor.config.GeneratorOptions;
 import dev.specbinder.processor.exception.ProcessingException;
 import dev.specbinder.processor.gherkin.utils.BackgroundStepCollector;
@@ -211,10 +212,12 @@ public class FeatureProcessor implements LoggingSupport, OptionsSupport, BaseTyp
             specClassBuilder.addAnnotation(TagUtils.toJUnitTagsAnnotation(options.getTagForEmptySpecs()));
         }
 
+        // SpecMethodOrderer keeps the spec's order without running the nested spec's scenarios one at a time, so they
+        // run at the same time whenever the scenarios of the class around it do
         if (hasScenarios || isEmpty) {
             specClassBuilder.addAnnotation(AnnotationSpec
                     .builder(TestMethodOrder.class)
-                    .addMember("value", "$T.class", ClassName.get(MethodOrderer.OrderAnnotation.class))
+                    .addMember("value", "$T.class", ClassName.get(SpecMethodOrderer.class))
                     .build());
         }
         if (hasRules) {
