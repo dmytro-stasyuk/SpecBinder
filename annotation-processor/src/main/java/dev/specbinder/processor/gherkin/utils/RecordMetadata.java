@@ -40,16 +40,18 @@ public class RecordMetadata {
 
     /**
      * Merges columns from a data table into this record.
-     * Maintains insertion order. Columns whose names give the same field name, e.g. "first name" and "First Name",
-     * are one column, kept under the name it was first written with.
+     * Maintains insertion order. Columns of different data tables whose names give the same field name, e.g. "first
+     * name" and "First Name", are one column, kept under the name it was first written with. Within one data table such
+     * columns are a repeated name: each stays a column of its own, so the record gets that field twice and doesn't
+     * compile, rather than losing a value.
      * All columns are currently treated as String type.
      *
      * @param newColumns the list of column names to merge
      */
     public void mergeColumns(List<String> newColumns) {
-        for (String column : newColumns) {
-            if (indexOfColumn(column) < 0) {
-                columnNames.add(column);
+        for (int i = 0; i < newColumns.size(); i++) {
+            if (recordIndexOf(newColumns, i) < 0) {
+                columnNames.add(newColumns.get(i));
                 columnTypes.add("String");
             }
         }
@@ -57,8 +59,10 @@ public class RecordMetadata {
 
     /**
      * Merges columns with their inferred types from a data table into this record.
-     * Maintains insertion order. Columns whose names give the same field name, e.g. "first name" and "First Name",
-     * are one column, kept under the name it was first written with.
+     * Maintains insertion order. Columns of different data tables whose names give the same field name, e.g. "first
+     * name" and "First Name", are one column, kept under the name it was first written with. Within one data table such
+     * columns are a repeated name: each stays a column of its own, so the record gets that field twice and doesn't
+     * compile, rather than losing a value.
      * If a column already exists with a different type, the type is updated to String
      * to ensure compatibility with all usages.
      *
@@ -77,7 +81,7 @@ public class RecordMetadata {
             String column = newColumns.get(i);
             String type = newTypes.get(i);
 
-            int existingIndex = indexOfColumn(column);
+            int existingIndex = recordIndexOf(newColumns, i);
             if (existingIndex >= 0) {
                 // Column already exists - check if types match
                 String existingType = columnTypes.get(existingIndex);
@@ -131,10 +135,61 @@ public class RecordMetadata {
      * @return the index of the first column name giving the same field name, or -1 when there is none
      */
     public static int indexOfSameField(List<String> columnNames, String columnName) {
+        return indexOfSameField(columnNames, columnName, 0);
+    }
+
+    /**
+     * Returns the index of the data table column a column of this record takes its values from. A field name can be
+     * repeated in a record, when a data table repeats a column name: the record's second field of a name takes the
+     * values of the table's second column giving that name.
+     *
+     * @param recordColumnIndex the index of the record's column
+     * @param tableColumnNames the column names of the data table, as written in it
+     * @return the index of the data table's column, or -1 when the data table has no such column
+     */
+    public int tableIndexOf(int recordColumnIndex, List<String> tableColumnNames) {
+        String columnName = columnNames.get(recordColumnIndex);
+        int occurrence = occurrenceOfSameField(columnNames, recordColumnIndex);
+        return indexOfSameField(tableColumnNames, columnName, occurrence);
+    }
+
+    /**
+     * Returns the index of this record's column a data table's column is one with, as {@link #tableIndexOf} pairs
+     * them: the data table's second column giving a field name is the record's second column giving it.
+     */
+    private int recordIndexOf(List<String> tableColumnNames, int tableColumnIndex) {
+        String columnName = tableColumnNames.get(tableColumnIndex);
+        int occurrence = occurrenceOfSameField(tableColumnNames, tableColumnIndex);
+        return indexOfSameField(columnNames, columnName, occurrence);
+    }
+
+    /**
+     * Returns how many column names before the given one give the same field name.
+     */
+    private static int occurrenceOfSameField(List<String> columnNames, int index) {
+        String fieldName = ParameterNamingUtils.toMethodParameterName(columnNames.get(index));
+        int occurrence = 0;
+        for (int i = 0; i < index; i++) {
+            if (ParameterNamingUtils.toMethodParameterName(columnNames.get(i)).equals(fieldName)) {
+                occurrence++;
+            }
+        }
+        return occurrence;
+    }
+
+    /**
+     * Returns the index of the column name in the list that is the given occurrence, counted from 0, of a name giving
+     * the same field name as the given column name, or -1 when there are fewer.
+     */
+    private static int indexOfSameField(List<String> columnNames, String columnName, int occurrence) {
         String fieldName = ParameterNamingUtils.toMethodParameterName(columnName);
+        int found = 0;
         for (int i = 0; i < columnNames.size(); i++) {
             if (ParameterNamingUtils.toMethodParameterName(columnNames.get(i)).equals(fieldName)) {
-                return i;
+                if (found == occurrence) {
+                    return i;
+                }
+                found++;
             }
         }
         return -1;

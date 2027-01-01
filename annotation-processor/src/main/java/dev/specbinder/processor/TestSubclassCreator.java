@@ -350,6 +350,10 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
             // Replace Examples comment marker annotations with block comments
             source = replaceExamplesCommentMarkers(source);
 
+            // A parameter or record component whose spec text gives no Java name is written without one, so the
+            // class doesn't compile
+            source = source.replace(ParameterNamingUtils.NO_NAME, "");
+
             writer.append(source);
         }
 

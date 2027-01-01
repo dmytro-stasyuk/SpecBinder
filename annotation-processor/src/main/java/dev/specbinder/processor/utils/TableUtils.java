@@ -196,6 +196,7 @@ public class TableUtils {
      * - Parses table lines split by newlines
      * - First row is treated as headers
      * - Subsequent rows are converted to maps with header keys
+     * - Throws an IllegalArgumentException naming a header that is repeated, as a map can't hold both its values
      * - Returns empty list if table has less than 2 rows (header only or empty)
      *
      * @param processingEnv the processing environment
@@ -254,6 +255,13 @@ public class TableUtils {
                         Map.class, HashMap.class);
         methodSpecBuilder.beginControlFlow("for (int j = 0; j < $T.min(headers.length, rowColumns.size()); j++)",
                         Math.class);
+        // A map holds one value per name, so a table repeating a name fails the test rather than lose a value. The
+        // maps are made when the test runs, so this is the earliest the repeat can be reported. The exception is
+        // named as written, without an import, so classes generated before keep their imports.
+        methodSpecBuilder.beginControlFlow("if (rowMap.containsKey(headers[j]))")
+                .addStatement("throw new IllegalArgumentException($S + headers[j] + $S)",
+                        "The data table has the name '", "' more than once")
+                .endControlFlow();
         methodSpecBuilder.addStatement("rowMap.put(headers[j], rowColumns.get(j))");
         methodSpecBuilder.endControlFlow(); // end for loop creating map
         methodSpecBuilder.addStatement("listOfMaps.add(rowMap)");

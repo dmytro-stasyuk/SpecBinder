@@ -1266,8 +1266,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
 
                                 // Find column index in the current data table, which can write the column's name
                                 // differently, e.g. "First Name" for "first name"
-                                String recordColumnName = recordColumnNames.get(i);
-                                int columnIndex = RecordMetadata.indexOfSameField(columnNames, recordColumnName);
+                                int columnIndex = recordMetadata.tableIndexOf(i, columnNames);
                                 if (columnIndex >= 0 && columnIndex < cells.size()) {
                                     String cellValue = cells.get(columnIndex).getValue().trim();
                                     ValueExpression parentStepReference = parentStepReferenceExpression(cellValue);

@@ -127,7 +127,9 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
 
             for (int i = 0; i < scenarioParameterNames.size(); i++) {
                 String scenarioParameterName = scenarioParameterNames.get(i);
-                String methodParameterName = ParameterNamingUtils.toMethodParameterName(scenarioParameterName);
+                // A column name giving no Java name, like "%", gives a parameter with no name, which the steps
+                // using the column pass on as it is: the class doesn't compile
+                String methodParameterName = ParameterNamingUtils.toDeclaredName(scenarioParameterName);
                 testMethodParameterNames.add(methodParameterName);
 
                 // Use inferred type instead of hardcoded String.class
