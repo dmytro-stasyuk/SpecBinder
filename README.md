@@ -1213,6 +1213,12 @@ public class CartFeatureTest extends CartFeature {
 * **Empty cells / quoting:** JUnit's `@CsvSource` parser automatically trims leading and trailing whitespace from
   cell values. Empty cells become `null` by default; use `''` (two single quotes) to represent an empty string.
 
+* **`null`, `""` and `"null"`:** an `Examples` value means the same as a data table cell written alike (see *Null and
+  empty cells* under data tables): `null` arrives as `null`, `""` as an empty string and `"null"` as the text null. The
+  generator writes them into the `@CsvSource` so that JUnit's own parsing gives those values: `null` is left blank,
+  `""` becomes `''` and `"null"` becomes `'null'`. A value written `null` doesn't decide its column's type, while `""`
+  and `"null"` make it a `String`.
+
 * **Types:** The generator infers parameter types from cell values: `"true"`/`"false"` → `Boolean`, integer literals →
   `Integer` (or `Long`), decimal literals → `Double` (or `BigDecimal` if one of them ends in a zero, like `60.00`),
   single characters → `Character`, everything else → `String`. A whole number written with leading zeros, like
@@ -1716,6 +1722,124 @@ aRegisteredCustomer(
 * **Signatures follow the specs:** setting the option on existing specs changes the signature of every step method
   whose uses all hold one record, and a second record in one of its uses turns it back to a List.
 
+---
+
+#### Null and empty cells (`null`, `""`)
+
+A blank cell passes `null`. To say in the spec that a field is null, or holds an empty string, write `null` or `""` in
+the cell. This holds for every data table passed as objects (`LIST_OF_OBJECT_PARAMS`), normal or vertical, whether
+`captureDeclaredDataTableColumns` is set or not.
+
+| Cell        | Passes                        | Decides the column's type |
+|-------------|-------------------------------|---------------------------|
+| blank       | `null`                        | no                        |
+| `null`      | `null`                        | no                        |
+| `""`        | `""`                          | yes: `String`             |
+| `"null"`    | `"null"`, the text            | yes: `String`             |
+| `"Alice"`   | `"\"Alice\""`, quotes kept    | as any other text         |
+
+* **Only these cells are special:** a cell is read as `null`, `""` or `"null"` only when it is exactly that; any other
+  cell in double quotes passes its text with the quotes, as it always has.
+* **Types:** a column of numbers with a `null` cell stays a number column. A `""` passed to a field of your own row
+  type that isn't a `String` fails to compile at the call, rather than being converted.
+* **`Examples` values:** mean the same (see *Scenario Outline* above).
+* **Other data table modes:** with `LIST_OF_MAPS` and `CUCUMBER_DATA_TABLE` every cell is passed as written.
+
+---
+
+#### Rows naming their declared fields (`captureDeclaredDataTableColumns`)
+
+Steps whose data tables end in the same word share one row type, while each table has only some of its columns. With
+`@Gherkin2JUnitOptions(captureDeclaredDataTableColumns = true)` each row names the fields its table declares, so a check
+can compare only the fields the spec mentions, and tell a field the spec says is empty from one it leaves out.
+
+<table>
+  <tr>
+    <th align="left">Gherkin</th>
+    <th align="left">Generated code</th>
+  </tr>
+  <tr>
+    <td valign="top"><pre><code class="language-gherkin" data-lang="gherkin">
+
+```gherkin
+Given the following accounts:
+  | name  | email          | status |
+  | Alice | alice@test.com | active |
+When the email of "Alice" is removed
+Then the system has accounts:
+  | name  | email |
+  | Alice | null  |
+```
+
+</code></pre></td>
+<td valign="top"><pre><code class="language-java" data-lang="java">
+
+```java
+// Call sites - each row names the fields its table declares
+theFollowingAccounts(
+        List.of(
+                new AccountsParam(
+                        "Alice",
+                        "alice@test.com",
+                        "active"
+                ).declaredFieldNames("name", "email", "status")
+        ));
+theEmailOf$p1IsRemoved("Alice");
+theSystemHasAccounts(
+        List.of(
+                new AccountsParam(
+                        "Alice",
+                        null,
+                        null
+                ).declaredFieldNames("name", "email")
+        ));
+
+// Generated row type - a class instead of a record
+public static final class AccountsParam
+        implements DeclaredColumns<AccountsParam> {
+    // the fields, constructor and accessors of the record,
+    // equals, hashCode and toString over the values only
+    ...
+}
+```
+
+</code></pre></td>
+</tr>
+</table>
+
+A check step can then compare only the declared fields, for example with AssertJ:
+
+```java
+@Override
+public void theSystemHasAccounts(List<AccountsParam> accounts) {
+    for (AccountsParam expected : accounts) {
+        assertThat(accountRepository.findByName(expected.name()))
+                .usingRecursiveComparison()
+                .comparingOnlyFields(expected.declaredFieldNames())
+                .isEqualTo(expected);
+    }
+}
+```
+
+* **Which fields a row declares:** a cell filled with a value, `null`, `""`, an `Examples` placeholder or a reference to
+  a composite step's value declares its field; a blank cell, and a column the table doesn't have, declare nothing. Rows
+  of the same table can name different fields.
+* **The names:** the fields' Java names (`First Name` gives `firstName`), in the order of the table's columns. They are
+  written into the generated code as the table has them, so no value passed when the test runs changes them.
+* **The generated class:** `DeclaredColumns<T>` has a getter, `declaredFieldNames()`, and a setter of the same name
+  that returns the row, so it can be chained on the constructor. The names are kept in a `transient` field, which
+  starts as `null` for a row your own code builds, and both methods copy them. `equals`, `hashCode` and `toString`
+  cover the values only, `toString` printing what the record's would. The execution report leaves the names out.
+* **Your own row types decide:** a row class of your own implementing `DeclaredColumns` gets the names whether the
+  option is set or not; one that doesn't implement it, and a record of your own, get none.
+* **Everywhere a table is passed as rows:** one record taken as an object (`singleRecordDataTableAsObject`), vertical
+  tables (per value column), Scenario Outlines, sub-steps' tables, and a composite step's table, whose rows reach a
+  sub-step taking `"<$dataTable>"` with their names. A table with names but no rows passes an empty List.
+* **Other data table modes:** the option has no effect with `LIST_OF_MAPS` or `CUCUMBER_DATA_TABLE`.
+* **What changes when you turn it on:** step method signatures, and each row's constructor and accessors, stay the same;
+  but the generated row types stop being records, so record patterns and code checking for a record no longer work on
+  them.
+
 </details>
 
 <details>
@@ -1953,6 +2077,7 @@ All configuration is provided via the `@Gherkin2JUnitOptions` annotation. You ca
 | `tagForEmptyRules`                      | String   | `"new"`                  | Tag added to empty rules (set to `""` to disable)                                                                                                         |
 | `dataTableParameterType`                | enum     | `LIST_OF_OBJECT_PARAMS`  | How data tables map to Java types: `LIST_OF_OBJECT_PARAMS`, `LIST_OF_MAPS`, or `CUCUMBER_DATA_TABLE`                                                     |
 | `singleRecordDataTableAsObject`         | boolean  | `false`                  | A step whose data table holds one record in every use takes that record as one object, not a one-element List (see *One record as one object* above) |
+| `captureDeclaredDataTableColumns`       | boolean  | `false`                  | Each row built from a data table names the fields its table declares, chained as `.declaredFieldNames(...)`; generated row types become classes implementing `DeclaredColumns` (see *Rows naming their declared fields* above) |
 | `useStepKeywordInStepMethodName`        | boolean  | `false`                  | **(deprecated, to be removed)** Include Given/When/Then keyword as a prefix in step method names                                                          |
 | `addCucumberStepAnnotations`            | boolean  | `false`                  | **(deprecated, to be removed)** Add `@Given`/`@When`/`@Then` Cucumber annotations to step methods                                                        |
 | `useCucumberAnnotationsForStepMatching` | boolean  | `false`                  | Use Cucumber annotations for step matching when present in base class                                                                                     |

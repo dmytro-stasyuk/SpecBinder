@@ -1,6 +1,7 @@
 package dev.specbinder.processor.gherkin.utils;
 
 import dev.specbinder.processor.exception.ProcessingException;
+import dev.specbinder.processor.utils.NullAndEmptyCells;
 import io.cucumber.messages.types.TableCell;
 import io.cucumber.messages.types.TableRow;
 
@@ -311,8 +312,8 @@ public class DataTableCollector {
             return TypeInferenceUtils.inferTypeForColumn(values, alwaysUseBigDecimal);
         }
         Set<String> types = new LinkedHashSet<>(knownTypes);
-        // Empty cells become null, so they don't decide the type
-        if (values.stream().anyMatch(value -> !value.isEmpty())) {
+        // Empty cells and cells written null become null, so they don't decide the type
+        if (values.stream().anyMatch(value -> !NullAndEmptyCells.passesNull(value))) {
             types.add(TypeInferenceUtils.inferTypeForColumn(values, alwaysUseBigDecimal));
         }
         return types.size() == 1 ? types.iterator().next() : "String";

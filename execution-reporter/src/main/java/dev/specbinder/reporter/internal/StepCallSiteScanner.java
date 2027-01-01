@@ -33,6 +33,9 @@ public final class StepCallSiteScanner {
     private static final Set<String> DATA_TABLE_HELPERS = Set.of(
             "createListOfMaps(Ljava/lang/String;)Ljava/util/List;",
             "createDataTable(Ljava/lang/String;)Lio/cucumber/datatable/DataTable;");
+    // The setter the generated code chains on a data table row to name the fields its table declares
+    // (DeclaredColumns), by name and the start of its descriptor: it returns the row, whatever its type
+    private static final String DECLARED_FIELD_NAMES_SETTER = "declaredFieldNames([Ljava/lang/String;)";
 
     /** A single bytecode call site: invoked method name, plus the sub-step calls of a composite step. */
     public static final class Call {
@@ -297,7 +300,8 @@ public final class StepCallSiteScanner {
             if (opcode != Opcodes.INVOKEVIRTUAL && opcode != Opcodes.INVOKESPECIAL) {
                 return;
             }
-            if ("<init>".equals(name) || !subStepCallOwners.contains(owner) || isDataTableHelper(name, descriptor)) {
+            if ("<init>".equals(name) || !subStepCallOwners.contains(owner) || isDataTableHelper(name, descriptor)
+                    || isDeclaredFieldNamesSetter(name, descriptor)) {
                 return;
             }
             calls.add(new Call(name));
@@ -310,6 +314,14 @@ public final class StepCallSiteScanner {
      */
     private static boolean isDataTableHelper(String name, String descriptor) {
         return DATA_TABLE_HELPERS.contains(name + descriptor);
+    }
+
+    /**
+     * Whether a call is to the setter naming the fields a data table row declares, which the generated code chains on
+     * a row it builds for a step's data table, rather than to a step method.
+     */
+    private static boolean isDeclaredFieldNamesSetter(String name, String descriptor) {
+        return (name + descriptor).startsWith(DECLARED_FIELD_NAMES_SETTER);
     }
 
     /**
@@ -382,7 +394,8 @@ public final class StepCallSiteScanner {
             if ("<init>".equals(name) || "<clinit>".equals(name)) {
                 return;
             }
-            if (isInfrastructureOwner(owner) || isDataTableHelper(name, descriptor)) {
+            if (isInfrastructureOwner(owner) || isDataTableHelper(name, descriptor)
+                    || isDeclaredFieldNamesSetter(name, descriptor)) {
                 return;
             }
             pendingCalls.add(new PendingCall(name, List.copyOf(pendingLambdaKeys)));

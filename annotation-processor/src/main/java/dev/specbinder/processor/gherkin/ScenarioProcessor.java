@@ -493,13 +493,21 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
             }
 
             /**
-             * convert Examples into data table so that we can format it easily with pipe characters
+             * convert Examples into data table so that we can format it easily with pipe characters, each value
+             * written so that it arrives as a data table cell written alike passes: null is left blank, "" becomes ''
+             * and "null" becomes 'null'
              */
             TableRow tableHeader = examplesTable.getTableHeader().get();
             List<TableRow> tableBody = examplesTable.getTableBody();
             List<TableRow> allRows = new ArrayList<>(tableBody.size() + 1);
             allRows.add(tableHeader);
-            allRows.addAll(tableBody);
+            for (TableRow row : tableBody) {
+                List<TableCell> csvSourceCells = row.getCells().stream()
+                        .map(cell -> new TableCell(cell.getLocation(),
+                                NullAndEmptyCells.csvSourceValueOf(cell.getValue())))
+                        .toList();
+                allRows.add(new TableRow(row.getLocation(), csvSourceCells, row.getId()));
+            }
 
             Location examplesTableLocation = examplesTable.getLocation();
             DataTable examplesDataTable = new DataTable(examplesTableLocation, allRows);

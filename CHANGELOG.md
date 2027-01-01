@@ -8,7 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- With `@Gherkin2JUnitOptions(captureDeclaredDataTableColumns = true)`, each data table row names the fields its table fills, as `row.declaredFieldNames()`, so a check can compare only the fields the spec mentions. Generated row types then become classes rather than records; a row class of your own implementing `DeclaredColumns` gets the names with or without the option.
+
 ### Changed
+
+- **⚠️ BREAKING:** A data table cell or Examples value written `null` now passes `null`, one written `""` an empty string, and one written `"null"` the text null. They used to pass their text as written, and a number column holding a `null` cell now keeps its number type instead of becoming a `String`.
 
 ### Fixed
 

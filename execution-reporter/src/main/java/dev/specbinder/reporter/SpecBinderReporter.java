@@ -1370,8 +1370,10 @@ public class SpecBinderReporter implements
      * data tables of steps that end alike, holding the columns of all of them, so a table with fewer of those columns,
      * or the same ones in another order, does not line up with the record's fields. A header that names no field
      * falls back to the field in its own position, if no other header has taken it by name; a header left with
-     * neither is left out. Field names come from {@link Class#getDeclaredFields()}, as the report writer reads them.
-     * Rows that are maps (LIST_OF_MAPS) are keyed by the headers themselves, so each header is its own field.
+     * neither is left out. Field names come from {@link Class#getDeclaredFields()}, as the report writer reads them;
+     * static and transient fields, which it leaves out, are skipped, as is the one keeping the names of the fields a
+     * row declares (DeclaredColumns) in the generated row classes. Rows that are maps (LIST_OF_MAPS) are keyed by the
+     * headers themselves, so each header is its own field.
      * Returns {@code null} (omit {@code columns}) when there are no headers in the spec
      * (headerless table) or when the runtime value is empty or not a list of rows.
      */
@@ -1392,7 +1394,8 @@ public class SpecBinderReporter implements
         }
         List<String> fieldNames = new ArrayList<>();
         for (Field f : firstRow.getClass().getDeclaredFields()) {
-            if (Modifier.isStatic(f.getModifiers())) continue;
+            // A transient field, as the one keeping the names of the fields a row declares, isn't in the report
+            if (Modifier.isStatic(f.getModifiers()) || Modifier.isTransient(f.getModifiers())) continue;
             fieldNames.add(f.getName());
         }
         if (fieldNames.isEmpty()) {

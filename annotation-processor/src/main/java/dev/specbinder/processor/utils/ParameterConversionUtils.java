@@ -734,7 +734,8 @@ public class ParameterConversionUtils {
                 if (columnIndex >= cells.size()) {
                     continue; // Skip if row doesn't have this column
                 }
-                columnValues.add(cells.get(columnIndex).getValue());
+                // A value written null arrives as null, as a blank one does, so it doesn't decide the type either
+                columnValues.add(NullAndEmptyCells.forTyping(cells.get(columnIndex).getValue()));
             }
         }
 

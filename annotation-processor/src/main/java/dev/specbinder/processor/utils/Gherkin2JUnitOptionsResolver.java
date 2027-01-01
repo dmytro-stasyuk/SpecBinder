@@ -87,6 +87,7 @@ public class Gherkin2JUnitOptionsResolver {
         boolean placeGeneratedClassNextToAnnotatedClass = false;
         String dataTableParameterType = LIST_OF_OBJECT_PARAMS.name();
         boolean singleRecordDataTableAsObject = false;
+        boolean captureDeclaredDataTableColumns = false;
         boolean enableCompositeSteps = false;
         boolean useQualifiedEnumConstants = false;
         boolean useStepKeywordInStepMethodName = false;
@@ -180,6 +181,9 @@ public class Gherkin2JUnitOptionsResolver {
                         break;
                     case "singleRecordDataTableAsObject":
                         singleRecordDataTableAsObject = (Boolean) value;
+                        break;
+                    case "captureDeclaredDataTableColumns":
+                        captureDeclaredDataTableColumns = (Boolean) value;
                         break;
                     case "enableCompositeSteps":
                         enableCompositeSteps = (Boolean) value;
@@ -286,6 +290,7 @@ public class Gherkin2JUnitOptionsResolver {
                 placeGeneratedClassNextToAnnotatedClass,
                 dataTableParameterType,
                 singleRecordDataTableAsObject,
+                captureDeclaredDataTableColumns,
                 enableCompositeSteps,
                 useQualifiedEnumConstants,
                 useStepKeywordInStepMethodName,
@@ -437,6 +442,7 @@ public class Gherkin2JUnitOptionsResolver {
                 false, // placeGeneratedClassNextToAnnotatedClass - option removed
                 options.dataTableParameterType().name(),
                 options.singleRecordDataTableAsObject(),
+                options.captureDeclaredDataTableColumns(),
                 options.enableCompositeSteps(),
                 options.useQualifiedEnumConstants(),
                 options.useStepKeywordInStepMethodName(),

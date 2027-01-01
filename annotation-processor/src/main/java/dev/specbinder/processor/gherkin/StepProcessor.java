@@ -1,12 +1,10 @@
 package dev.specbinder.processor.gherkin;
 
 import com.palantir.javapoet.*;
+import dev.specbinder.annotations.output.datatable.DeclaredColumns;
 import dev.specbinder.processor.config.GeneratorOptions;
 import dev.specbinder.processor.exception.ProcessingException;
-import dev.specbinder.processor.gherkin.utils.DataTableCollector;
-import dev.specbinder.processor.gherkin.utils.EnumImportCollector;
-import dev.specbinder.processor.gherkin.utils.RecordMetadata;
-import dev.specbinder.processor.gherkin.utils.StepValues;
+import dev.specbinder.processor.gherkin.utils.*;
 import dev.specbinder.processor.support.LoggingSupport;
 import dev.specbinder.processor.support.OptionsSupport;
 import dev.specbinder.processor.utils.*;
@@ -29,11 +27,13 @@ import javax.lang.model.element.*;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
+import javax.lang.model.util.Types;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -1157,8 +1157,9 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
 
                     // Get constructor parameter types for type conversion
                     List<TypeMirror> constructorParamTypes = null;
+                    TypeElement existingType = null;
                     if (useExistingTypeOrder) {
-                        TypeElement existingType = inheritedTypeInfo != null && inheritedTypeInfo.isCompatible()
+                        existingType = inheritedTypeInfo != null && inheritedTypeInfo.isCompatible()
                                 ? inheritedTypeInfo.typeElement()
                                 : recordMetadata.getExistingType();
                         if (existingType != null) {
@@ -1169,6 +1170,17 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                         .collect(Collectors.toList());
                             }
                         }
+                    }
+
+                    // Each row names the fields its cells fill when its type is a row type of your own implementing
+                    // DeclaredColumns, or a generated one with captureDeclaredDataTableColumns
+                    Map<Integer, String> declaredFieldNameByColumn;
+                    if (useExistingTypeOrder) {
+                        declaredFieldNameByColumn = mappingToUse != null
+                                ? existingTypeFieldNameByColumn(existingType, mappingToUse, columnNames)
+                                : null;
+                    } else {
+                        declaredFieldNameByColumn = generatedTypeFieldNameByColumn(recordMetadata, columnNames);
                     }
 
                     // A step method taking one record gets it as it is; records otherwise go in a List, each a level
@@ -1215,6 +1227,9 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                         // Empty cell values should be treated as null
                                         if (cellValue.isEmpty()) {
                                             transformedValues.add("null");
+                                        } else if (NullAndEmptyCells.literalOf(cellValue) != null) {
+                                            // null, "" and "null" are passed as written, whatever the field's type
+                                            transformedValues.add(NullAndEmptyCells.literalOf(cellValue));
                                         } else if (parentStepReference != null) {
                                             transformedValues.add(constructorArgumentPlaceholderFor(parentStepReference, formatArgsList,
                                                     argumentIndent));
@@ -1270,6 +1285,9 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                                     // Empty cell values should be treated as null
                                     if (cellValue.isEmpty()) {
                                         transformedValues.add("null");
+                                    } else if (NullAndEmptyCells.literalOf(cellValue) != null) {
+                                        // null, "" and "null" are passed as written, whatever the column's type
+                                        transformedValues.add(NullAndEmptyCells.literalOf(cellValue));
                                     } else if (parentStepReference != null) {
                                         transformedValues.add(constructorArgumentPlaceholderFor(parentStepReference, formatArgsList,
                                                     argumentIndent));
@@ -1298,6 +1316,10 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                             }
                             // Close parenthesis on new line
                             parameterValuesSB.append(rowIndent).append(")");
+                        }
+
+                        if (declaredFieldNameByColumn != null) {
+                            appendDeclaredFieldNames(parameterValuesSB, cells, declaredFieldNameByColumn);
                         }
                     }
 
@@ -1365,6 +1387,79 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                 parameterValuesSB.append(".get(0)");
             }
         }
+    }
+
+    /**
+     * Returns the Java names of the fields of a row type of your own that a data table's columns fill, by the column's
+     * index in the table, when the type implements DeclaredColumns, so that its rows name the fields their cells fill;
+     * null otherwise. The names are those of the constructor parameters the table's names are matched to.
+     */
+    private Map<Integer, String> existingTypeFieldNameByColumn(TypeElement existingType,
+                                                               ConstructorMappingUtils.MappingResult mapping,
+                                                               List<String> columnNames) {
+        if (existingType == null || !implementsDeclaredColumns(existingType)) {
+            return null;
+        }
+        Map<Integer, String> fieldNameByColumn = new TreeMap<>();
+        List<String> constructorParams = mapping.getConstructorParamNames();
+        for (Map.Entry<Integer, String> param : mapping.getParamIndexToColumnName().entrySet()) {
+            int columnIndex = RecordMetadata.indexOfSameField(columnNames, param.getValue());
+            if (columnIndex >= 0 && param.getKey() < constructorParams.size()) {
+                fieldNameByColumn.put(columnIndex, constructorParams.get(param.getKey()));
+            }
+        }
+        return fieldNameByColumn;
+    }
+
+    /**
+     * Returns the Java names of the fields of a generated row type that a data table's columns fill, by the column's
+     * index in the table, with captureDeclaredDataTableColumns, so that its rows name the fields their cells fill;
+     * null without the option.
+     */
+    private Map<Integer, String> generatedTypeFieldNameByColumn(RecordMetadata recordMetadata,
+                                                                List<String> columnNames) {
+        if (!options.isCaptureDeclaredDataTableColumns()) {
+            return null;
+        }
+        Map<Integer, String> fieldNameByColumn = new TreeMap<>();
+        List<String> recordColumnNames = recordMetadata.getColumnNames();
+        for (int i = 0; i < recordColumnNames.size(); i++) {
+            int columnIndex = recordMetadata.tableIndexOf(i, columnNames);
+            if (columnIndex >= 0) {
+                fieldNameByColumn.put(columnIndex,
+                        RecordGenerator.componentName(recordMetadata, recordColumnNames.get(i)));
+            }
+        }
+        return fieldNameByColumn;
+    }
+
+    /**
+     * Whether a row type of your own implements DeclaredColumns, directly or through a supertype.
+     */
+    private boolean implementsDeclaredColumns(TypeElement type) {
+        TypeElement declaredColumns = processingEnv.getElementUtils()
+                .getTypeElement(DeclaredColumns.class.getCanonicalName());
+        if (declaredColumns == null) {
+            return false;
+        }
+        Types types = processingEnv.getTypeUtils();
+        return types.isAssignable(types.erasure(type.asType()), types.erasure(declaredColumns.asType()));
+    }
+
+    /**
+     * Appends the call naming the fields a row's cells fill, in the order of the table's columns, after the row's
+     * constructor call: a filled cell declares its field, whatever it is filled with, and a blank one doesn't.
+     */
+    private static void appendDeclaredFieldNames(StringBuilder parameterValuesSB, List<TableCell> cells,
+                                                 Map<Integer, String> declaredFieldNameByColumn) {
+        List<String> names = new ArrayList<>();
+        for (Map.Entry<Integer, String> column : declaredFieldNameByColumn.entrySet()) {
+            int columnIndex = column.getKey();
+            if (columnIndex < cells.size() && !cells.get(columnIndex).getValue().trim().isEmpty()) {
+                names.add("\"" + escapeForJavaStringLiteral(column.getValue()) + "\"");
+            }
+        }
+        parameterValuesSB.append(".declaredFieldNames(").append(String.join(", ", names)).append(")");
     }
 
     /**

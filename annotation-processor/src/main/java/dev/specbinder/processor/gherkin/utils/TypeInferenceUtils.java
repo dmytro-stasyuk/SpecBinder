@@ -1,5 +1,6 @@
 package dev.specbinder.processor.gherkin.utils;
 
+import dev.specbinder.processor.utils.NullAndEmptyCells;
 import dev.specbinder.processor.utils.ParameterConversionUtils;
 
 import java.math.BigDecimal;
@@ -80,7 +81,7 @@ public class TypeInferenceUtils {
 
     /**
      * Checks if all non-empty values in the list match the given type predicate.
-     * Empty or null values are skipped during type checking, as they will be
+     * Empty values and values written null are skipped during type checking, as they will be
      * converted to null in the generated code.
      *
      * @param values the list of values to check
@@ -90,8 +91,8 @@ public class TypeInferenceUtils {
     private static boolean allValuesAreType(List<String> values, TypePredicate typePredicate) {
         boolean hasNonEmptyValue = false;
         for (String value : values) {
-            // Skip empty values - they will become null in generated code
-            if (value == null || value.isEmpty()) {
+            // Skip empty values and values written null - they will become null in generated code
+            if (NullAndEmptyCells.passesNull(value)) {
                 continue;
             }
             hasNonEmptyValue = true;

@@ -624,6 +624,9 @@ public class AnnotationProcessor extends AbstractProcessor implements LoggingSup
         putOption("singleRecordDataTableAsObject",
                 fmtBool(resolved.isSingleRecordDataTableAsObject()), fmtBool(defaults.isSingleRecordDataTableAsObject()),
                 overridden, defaulted);
+        putOption("captureDeclaredDataTableColumns",
+                fmtBool(resolved.isCaptureDeclaredDataTableColumns()),
+                fmtBool(defaults.isCaptureDeclaredDataTableColumns()), overridden, defaulted);
         putOption("enableCompositeSteps",
                 fmtBool(resolved.isEnableCompositeSteps()), fmtBool(defaults.isEnableCompositeSteps()), overridden, defaulted);
         putOption("useQualifiedEnumConstants",

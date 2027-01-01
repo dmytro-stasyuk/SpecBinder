@@ -258,7 +258,11 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
                 for (RecordMetadata metadata : dataTableCollector.getRecordMetadataMap().values()) {
                     // Only generate new type if NOT using existing type from hierarchy
                     if (!metadata.hasExistingType()) {
-                        TypeSpec recordType = RecordGenerator.generateRecord(metadata);
+                        // With captureDeclaredDataTableColumns, a class naming the fields its data table declares
+                        TypeSpec recordType = options.isCaptureDeclaredDataTableColumns()
+                                ? RecordGenerator.generateRowClass(metadata,
+                                        ClassName.get(packageName, generatedClassName, metadata.getRecordName()))
+                                : RecordGenerator.generateRecord(metadata);
                         classBuilder.addType(recordType);
                     }
                 }

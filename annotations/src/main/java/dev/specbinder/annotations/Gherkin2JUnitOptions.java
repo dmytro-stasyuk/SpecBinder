@@ -501,6 +501,50 @@ public @interface Gherkin2JUnitOptions {
     boolean singleRecordDataTableAsObject() default false;
 
     /**
+     * If set to true, each row built from a data table names the fields its table declares, so that a check can
+     * compare only the fields the spec mentions. Several steps can share one row type while each table has only some
+     * of its columns; a row declares a field when its cell is filled:
+     * <pre>
+     * Then the system has accounts:
+     *   | name  | email |
+     *   | Alice | null  |
+     *   | Bob   |       |
+     * </pre>
+     * The generated row types become classes implementing
+     * {@link dev.specbinder.annotations.output.datatable.DeclaredColumns DeclaredColumns}, with the constructor and
+     * accessors their records would have, and the names are chained on each row:
+     * <pre>
+     * new AccountsParam(
+     *         "Alice",
+     *         null,
+     *         null
+     * ).declaredFieldNames("name", "email"),
+     * new AccountsParam(
+     *         "Bob",
+     *         null,
+     *         null
+     * ).declaredFieldNames("name")
+     * </pre>
+     * <ul>
+     *     <li>A cell filled with a value, {@code null}, {@code ""}, an Examples placeholder or a reference to a
+     *     composite step's value declares its field. A blank cell, and a column the table doesn't have, declare
+     *     nothing.</li>
+     *     <li>The names are the fields' Java names, in the order of the table's columns.</li>
+     *     <li>A row class of your own decides for itself, whether this option is set or not: one implementing
+     *     {@code DeclaredColumns} gets the names, one that doesn't, and a record of your own, get none.</li>
+     *     <li>A table with names but no rows passes an empty List, so no row carries names.</li>
+     *     <li>The option has no effect with {@link DATA_TABLE_PARAMETER_TYPE#LIST_OF_MAPS LIST_OF_MAPS} or
+     *     {@link DATA_TABLE_PARAMETER_TYPE#CUCUMBER_DATA_TABLE CUCUMBER_DATA_TABLE}.</li>
+     * </ul>
+     * Setting it on existing specs keeps every step method's signature and every row's constructor and accessors, but
+     * the generated row types stop being records: record patterns and code checking for a record no longer work on
+     * them.
+     *
+     * @return true if each row built from a data table names the fields its table declares
+     */
+    boolean captureDeclaredDataTableColumns() default false;
+
+    /**
      * Enables composite steps: a Given/When/Then/And/But step directly followed by one or more steps using the
      * {@code *} keyword becomes a composite step, carried out by the {@code *} steps written under it — its sub-steps.
      * The scenario reads as one business action, while the generated test still calls each sub-step's method in order.

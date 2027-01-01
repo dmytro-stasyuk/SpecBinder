@@ -4,10 +4,7 @@ import dev.specbinder.processor.config.GeneratorOptions;
 import dev.specbinder.processor.exception.ProcessingException;
 import dev.specbinder.processor.gherkin.utils.StepValues;
 import dev.specbinder.processor.gherkin.utils.TypeInferenceUtils;
-import dev.specbinder.processor.utils.ElementMethodUtils;
-import dev.specbinder.processor.utils.MethodNamingUtils;
-import dev.specbinder.processor.utils.ParameterConversionUtils;
-import dev.specbinder.processor.utils.StepKeywordUtils;
+import dev.specbinder.processor.utils.*;
 import dev.specbinder.processor.utils.StepKeywordUtils.ResolvedStepKeyword;
 import io.cucumber.messages.types.*;
 
@@ -790,9 +787,9 @@ public class CompositeStepTypeResolver {
     private String examplesColumnValue(ExamplesColumns examplesColumns, String column) {
         String columnValue = examplesColumnValue(examplesColumns.outlineNumber(), column);
         if (!cellsByExamplesColumnValue.containsKey(columnValue)) {
-            // An empty cell is null, so it doesn't type its column
+            // An empty cell, or one written null, is null, so it doesn't type its column
             List<String> nonEmptyCells = examplesColumns.cellsByColumn().get(column).stream()
-                    .filter(cell -> !cell.isEmpty())
+                    .filter(cell -> !NullAndEmptyCells.passesNull(cell))
                     .toList();
             cellsByExamplesColumnValue.put(columnValue, nonEmptyCells);
             nonEmptyCells.forEach(cell -> linkedValues.addLiteral(columnValue, cell));
@@ -870,8 +867,8 @@ public class CompositeStepTypeResolver {
             for (int i = 0; i < columns.size() && i < row.getCells().size(); i++) {
                 String cell = row.getCells().get(i).getValue().trim();
                 columnCells.computeIfAbsent(columns.get(i), column -> new ArrayList<>()).add(cell);
-                // An empty cell is null, so it doesn't type its column
-                if (!cell.isEmpty() && !isPlaceholder(cell)) {
+                // An empty cell, or one written null, is null, so it doesn't type its column
+                if (!NullAndEmptyCells.passesNull(cell) && !isPlaceholder(cell)) {
                     linkedValues.addLiteral(columnValue(parentMethodName, columns.get(i)), cell);
                 }
             }

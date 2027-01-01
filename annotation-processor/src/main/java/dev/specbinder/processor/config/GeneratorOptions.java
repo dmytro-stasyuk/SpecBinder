@@ -104,6 +104,14 @@ public class GeneratorOptions {
     private final boolean singleRecordDataTableAsObject;
 
     /**
+     * If set to true, each row built from a data table names the fields its table declares, chained on the row as
+     * {@code .declaredFieldNames(...)}, and the generated row types are classes implementing DeclaredColumns instead of
+     * records. Default is {@code false}. A row type of your own decides for itself, and the option has no effect with
+     * LIST_OF_MAPS or CUCUMBER_DATA_TABLE.
+     */
+    private final boolean captureDeclaredDataTableColumns;
+
+    /**
      * If set to true, enables composite steps, where a Given/When/Then/And/But step followed by '*' steps
      * generates a composite method that runs the '*' steps, its sub-steps, through a lambda parameter.
      */
@@ -244,6 +252,7 @@ public class GeneratorOptions {
         this.placeGeneratedClassNextToAnnotatedClass = false;
         this.dataTableParameterType = LIST_OF_OBJECT_PARAMS.name();
         this.singleRecordDataTableAsObject = false;
+        this.captureDeclaredDataTableColumns = false;
         this.enableCompositeSteps = false;
         this.useQualifiedEnumConstants = false;
         this.useStepKeywordInStepMethodName = false;
@@ -280,6 +289,7 @@ public class GeneratorOptions {
      * @param placeGeneratedClassNextToAnnotatedClass see {@link #placeGeneratedClassNextToAnnotatedClass}
      * @param dataTableParameterType       see {@link #dataTableParameterType}
      * @param singleRecordDataTableAsObject see {@link #singleRecordDataTableAsObject}
+     * @param captureDeclaredDataTableColumns see {@link #captureDeclaredDataTableColumns}
      * @param enableCompositeSteps         see {@link #enableCompositeSteps}
      * @param useQualifiedEnumConstants    see {@link #useQualifiedEnumConstants}
      * @param useStepKeywordInStepMethodName see {@link #useStepKeywordInStepMethodName}
@@ -313,6 +323,7 @@ public class GeneratorOptions {
             boolean placeGeneratedClassNextToAnnotatedClass,
             String dataTableParameterType,
             boolean singleRecordDataTableAsObject,
+            boolean captureDeclaredDataTableColumns,
             boolean enableCompositeSteps,
             boolean useQualifiedEnumConstants,
             boolean useStepKeywordInStepMethodName,
@@ -345,6 +356,7 @@ public class GeneratorOptions {
         this.placeGeneratedClassNextToAnnotatedClass = placeGeneratedClassNextToAnnotatedClass;
         this.dataTableParameterType = dataTableParameterType;
         this.singleRecordDataTableAsObject = singleRecordDataTableAsObject;
+        this.captureDeclaredDataTableColumns = captureDeclaredDataTableColumns;
         this.enableCompositeSteps = enableCompositeSteps;
         this.useQualifiedEnumConstants = useQualifiedEnumConstants;
         this.useStepKeywordInStepMethodName = useStepKeywordInStepMethodName;
