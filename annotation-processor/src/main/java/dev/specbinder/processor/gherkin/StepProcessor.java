@@ -811,7 +811,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             } else {
                 /**
                  * Check if the quoted parameter value contains embedded scenario outline placeholders
-                 * (e.g., "prefix <value> suffix"). If so, generate a replaceAll chain expression.
+                 * (e.g., "prefix <value> suffix"). If so, generate a replace chain expression.
                  */
                 String embeddedPlaceholderExpr = resolveEmbeddedOutlinePlaceholders(
                         parameterValue, scenarioParameterNames, testMethodParameterNames,
@@ -984,8 +984,8 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         boolean hasScenarioParams = scenarioParameterNames != null && !scenarioParameterNames.isEmpty();
 
         if (chunked) {
-            // String.join(...).replaceAll(...) is a clean method chain on the String
-            // return value, so no surrounding parentheses are needed for the .replaceAll
+            // String.join(...).replace(...) is a clean method chain on the String
+            // return value, so no surrounding parentheses are needed for the .replace
             // calls that may follow (Scenario Outline path).
             appendChunkedStringLiteral(parameterValuesSB, rawContent, options.getMaxStringLiteralBytes());
         } else {
@@ -1010,15 +1010,16 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
 
         /*
          * In case we are processing a Scenario Outline, replace any references to scenario
-         * parameters with their values from the examples row — but only add a .replaceAll(...)
-         * call for parameters that are actually present in the DocString content.
+         * parameters with their values from the examples row — but only add a .replace(...)
+         * call for parameters that are actually present in the DocString content. String.replace takes the
+         * placeholder and the value as plain text, so brackets in a column name or a $ in a value stay as written.
          */
         if (hasScenarioParams) {
             for (int i = 0; i < scenarioParameterNames.size(); i++) {
                 String scenarioParameterName = scenarioParameterNames.get(i);
                 if (rawContent.contains("<" + scenarioParameterName + ">")) {
                     String testMethodParameterName = testMethodParameterNames.get(i);
-                    parameterValuesSB.append("\n.replaceAll(");
+                    parameterValuesSB.append("\n.replace(");
                     parameterValuesSB.append("\"<" + scenarioParameterName + ">\"");
                     parameterValuesSB.append(", ");
 
@@ -1204,7 +1205,7 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
                             Map<Integer, String> paramIndexToColumnName = mappingToUse.getParamIndexToColumnName();
                             List<String> constructorParams = mappingToUse.getConstructorParamNames();
 
-                            // First pass: collect all transformed values to check if any contain replaceAll
+                            // First pass: collect all transformed values
                             List<String> transformedValues = new ArrayList<>();
                             for (int i = 0; i < constructorParams.size(); i++) {
                                 String mappedColumnName = paramIndexToColumnName.get(i);
@@ -1332,13 +1333,13 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
              * then we need to replace any references to scenario parameters with reference value from the examples table
              */
             if (scenarioParameterNames != null && !scenarioParameterNames.isEmpty()) {
-                // Only add replaceAll calls for parameters that are actually present in the DataTable
+                // Only add replace calls for parameters that are actually present in the DataTable
                 for (int i = 0; i < scenarioParameterNames.size(); i++) {
                     String scenarioParameterName = scenarioParameterNames.get(i);
                     // Check if this specific parameter appears in the DataTable
                     if (dataTableAsString.contains("<" + scenarioParameterName + ">")) {
                         String testMethodParameterName = testMethodParameterNames.get(i);
-                        parameterValuesSB.append("\n.replaceAll(");
+                        parameterValuesSB.append("\n.replace(");
                         parameterValuesSB.append("\"<" + scenarioParameterName + ">\"");
                         parameterValuesSB.append(", ");
 
@@ -1504,12 +1505,12 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
 
     /**
      * Checks if a quoted parameter value contains embedded scenario outline placeholders
-     * (e.g., "prefix &lt;value&gt; suffix") and builds a replaceAll chain expression.
+     * (e.g., "prefix &lt;value&gt; suffix") and builds a replace chain expression.
      * <p>
      * This follows the same pattern used by {@link #transformCellValueWithPlaceholders}
      * for DataTable cells with mixed content.
      *
-     * @return a replaceAll chain expression, or null if no embedded placeholders are found
+     * @return a replace chain expression, or null if no embedded placeholders are found
      */
     private String resolveEmbeddedOutlinePlaceholders(
             String parameterValue, List<String> scenarioParameterNames,
@@ -1534,14 +1535,15 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             return null;
         }
 
-        // Build a replaceAll chain: "prefix <value> suffix".replaceAll("<value>", value)
+        // Build a replace chain: "prefix <value> suffix".replace("<value>", value). String.replace takes the
+        // placeholder and the value as plain text, so brackets in a column name or a $ in a value stay as written
         StringBuilder result = new StringBuilder();
         result.append("\"").append(parameterValue.replace("$", "$$")).append("\"");
 
         for (int paramIndex : presentPlaceholderIndices) {
             String placeholder = "<" + scenarioParameterNames.get(paramIndex) + ">";
             String paramName = testMethodParameterNames.get(paramIndex);
-            result.append("\n.replaceAll(\"").append(placeholder).append("\", ");
+            result.append("\n.replace(\"").append(placeholder).append("\", ");
 
             // For non-String types, call .toString() or .name() for enums
             boolean isEnum = enumParameterTypes != null && enumParameterTypes.containsKey(paramIndex);
@@ -1638,12 +1640,12 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
      * Handles primitives (int, long, double, boolean), wrapper types (Integer, Long, Double, Boolean),
      * and enum types (with static import registration).
      * <p>
-     * For values containing .replaceAll() (i.e., Scenario Outline placeholders with mixed content),
+     * For values with .replace() calls (i.e., Scenario Outline placeholders with mixed content),
      * returns the expression as-is without any type conversion. This produces a String value which
      * will cause compilation errors if the target type is not String-compatible, ensuring compile-time
      * type safety.
      *
-     * @param value the transformed cell value (typically a quoted string like "30" or a replaceAll expression)
+     * @param value the transformed cell value (typically a quoted string like "30" or a replace expression)
      * @param targetType the target constructor parameter type
      * @return the converted value literal (e.g., 30 for int, 30L for long, AVAILABLE for enum)
      */
@@ -1651,11 +1653,19 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
         return applyTypeConversion(value, targetType, null);
     }
 
+    /**
+     * Whether a transformed cell value is a quoted text with {@code .replace(...)} calls for its placeholders, as
+     * {@link #transformCellValueWithPlaceholders} builds it: it starts with a quote but ends with a call.
+     */
+    private static boolean isSubstitutedText(String value) {
+        return value.startsWith("\"") && !value.endsWith("\"");
+    }
+
     private String applyTypeConversion(String value, TypeMirror targetType, String inferredColumnTypeName) {
-        // For replaceAll expressions (mixed content with placeholders), return as-is.
-        // This produces a String value which will cause compilation errors if the target
-        // type is not String-compatible (int, long, double, boolean, enum, etc.)
-        if (value.contains(".replaceAll(")) {
+        // A cell with placeholders inside other text, "Hello <name>!".replace("<name>", name), is a String: it is
+        // passed as it is, so the compiler reports a target type a String doesn't fit (int, boolean, an enum, etc.).
+        // Told by its shape, as a quoted value ends with its quote: the cell's own text can hold ".replace(" too.
+        if (isSubstitutedText(value)) {
             return value;
         }
 
@@ -1922,14 +1932,14 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
     }
 
     /**
-     * Transforms a data table cell value by substituting placeholders with replaceAll chains.
+     * Transforms a data table cell value by substituting placeholders with replace chains.
      * <p>
      * This method handles three cases:
      * <ul>
      *   <li>Cell is exactly a single placeholder (e.g., {@code <name>}): returns the parameter directly
      *       (e.g., {@code name})</li>
-     *   <li>Cell contains mixed content or multiple placeholders (e.g., {@code Hello <name>!}): returns a replaceAll chain
-     *       (e.g., {@code "Hello <name>!".replaceAll("<name>", name)})</li>
+     *   <li>Cell contains mixed content or multiple placeholders (e.g., {@code Hello <name>!}): returns a replace chain
+     *       (e.g., {@code "Hello <name>!".replace("<name>", name)})</li>
      *   <li>No placeholders (e.g., {@code literal}): returns the quoted string (e.g., {@code "literal"})</li>
      * </ul>
      *
@@ -1979,15 +1989,15 @@ class StepProcessor implements LoggingSupport, OptionsSupport {
             }
         }
 
-        // Build a replaceAll chain expression for mixed content or multiple placeholders
-        // Start with the quoted cell value, then chain replaceAll calls for each placeholder
+        // Build a replace chain expression for mixed content or multiple placeholders
+        // Start with the quoted cell value, then chain replace calls for each placeholder
         StringBuilder result = new StringBuilder();
         result.append("\"").append(cellValue).append("\"");
 
         for (int paramIndex : presentPlaceholderIndices) {
             String placeholder = "<" + scenarioParameterNames.get(paramIndex) + ">";
             String paramName = testMethodParameterNames.get(paramIndex);
-            result.append("\n.replaceAll(\"").append(placeholder).append("\", ");
+            result.append("\n.replace(\"").append(placeholder).append("\", ");
 
             // Check if parameter type is String, if not, call .toString() or .name() for enums
             if (scenarioParameterTypes != null && paramIndex < scenarioParameterTypes.size()) {

@@ -46,9 +46,9 @@ iSubmitTheOrderWithTheFollowingPayload("""
           "total": "<total>"
         }
         """
-        .replaceAll("<product>", product)
-        .replaceAll("<qty>", qty.toString())
-        .replaceAll("<total>", total.toString()));
+        .replace("<product>", product)
+        .replace("<qty>", qty.toString())
+        .replace("<total>", total.toString()));
 ```
 
 ### Placeholders inside a data table
@@ -89,7 +89,7 @@ theOrderShouldShowTheFollowingPromotionDetails(List.of(
 
 A quoted value that is *entirely* a placeholder is passed straight through as a typed parameter. One
 that mixes literal text with placeholders is substituted at the call site instead — the same
-`replaceAll` pattern used for doc strings and data-table cells.
+`replace` pattern used for doc strings and data-table cells.
 
 ```gherkin
 When I add "<product>" to the cart
@@ -101,12 +101,12 @@ Then the tracking link should be "https://shop.example.com/orders/<region>/<year
 iAdd$p1ToTheCart(product);                              // whole value — passed directly
 
 iPlaceTheOrderWithReference$p1("ORD-<year>-<region>"    // mixed — substituted at the call site
-        .replaceAll("<year>", year.toString())
-        .replaceAll("<region>", region));
+        .replace("<year>", year.toString())
+        .replace("<region>", region));
 
 theTrackingLinkShouldBe$p1("https://shop.example.com/orders/<region>/<year>"
-        .replaceAll("<year>", year.toString())
-        .replaceAll("<region>", region));
+        .replace("<year>", year.toString())
+        .replace("<region>", region));
 ```
 
 Note `year.toString()`: `year` was inferred as `Integer` from the `Examples` values, while `region`
