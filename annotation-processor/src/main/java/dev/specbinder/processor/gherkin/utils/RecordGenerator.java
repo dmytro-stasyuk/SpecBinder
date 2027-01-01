@@ -27,7 +27,8 @@ public class RecordGenerator {
     /**
      * Generates a public record with a component for each data table column, in column order.
      * Component names are sanitized to valid Java identifiers using ParameterNamingUtils. A column name giving no
-     * Java name gives a component with no name, and a repeated one a component twice: the record doesn't compile.
+     * Java name gives a component with no name, a repeated one a component twice, and one holding an Examples
+     * placeholder a component with the placeholder in its name, e.g. {@code <contact>}: the record doesn't compile.
      * Component types are inferred from the column types in the metadata.
      *
      * @param metadata the record metadata containing name and column information
@@ -40,7 +41,10 @@ public class RecordGenerator {
         // The canonical constructor's parameters are the record's components
         MethodSpec.Builder componentsBuilder = MethodSpec.constructorBuilder();
         for (int i = 0; i < columnNames.size(); i++) {
-            String componentName = ParameterNamingUtils.toDeclaredName(columnNames.get(i));
+            String columnName = columnNames.get(i);
+            String componentName = metadata.holdsPlaceholder(columnName)
+                    ? ParameterNamingUtils.toPlaceholderDeclaredName(columnName)
+                    : ParameterNamingUtils.toDeclaredName(columnName);
             componentsBuilder.addParameter(getTypeNameForColumnType(columnTypes.get(i)), componentName);
         }
 

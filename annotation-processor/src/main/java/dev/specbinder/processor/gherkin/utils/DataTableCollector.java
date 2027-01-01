@@ -6,6 +6,8 @@ import io.cucumber.messages.types.TableRow;
 
 import java.util.*;
 import java.util.function.BiFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Collects metadata about data tables in a feature for LIST_OF_OBJECT_PARAMS generation.
@@ -13,6 +15,8 @@ import java.util.function.BiFunction;
  * that need to be generated and merge their column definitions.
  */
 public class DataTableCollector {
+
+    private static final Pattern PLACEHOLDER = Pattern.compile("<([^>]+)>");
 
     private final Map<String, RecordMetadata> recordMetadataMap = new LinkedHashMap<>();
     // The record name of each composite step's data table that isn't named after its parent step, by composite step
@@ -407,6 +411,41 @@ public class DataTableCollector {
         );
 
         metadata.mergeColumnsWithTypes(columnHeaders, dataTableColumnTypes);
+
+        // A column name holding a placeholder takes another value in each example, so no one field can stand for it
+        Set<String> placeholderNames = examplesColumnNames(examples);
+        for (String columnHeader : columnHeaders) {
+            if (holdsPlaceholder(columnHeader, placeholderNames)) {
+                metadata.markPlaceholderColumn(columnHeader);
+            }
+        }
+    }
+
+    /**
+     * Returns the column names of all Examples tables of a Scenario Outline: the names its placeholders can have.
+     */
+    private static Set<String> examplesColumnNames(List<io.cucumber.messages.types.Examples> examples) {
+        Set<String> names = new LinkedHashSet<>();
+        for (io.cucumber.messages.types.Examples examplesTable : examples) {
+            examplesTable.getTableHeader().ifPresent(header ->
+                    header.getCells().forEach(cell -> names.add(cell.getValue().trim())));
+        }
+        return names;
+    }
+
+    /**
+     * Checks whether a data table column name holds a placeholder, i.e. text in angle brackets that names a column of
+     * the Examples table, e.g. "&lt;contact&gt;" or "&lt;kind&gt; email". Other text in angle brackets is part of the
+     * name.
+     */
+    private static boolean holdsPlaceholder(String columnName, Set<String> examplesColumnNames) {
+        Matcher matcher = PLACEHOLDER.matcher(columnName);
+        while (matcher.find()) {
+            if (examplesColumnNames.contains(matcher.group(1))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

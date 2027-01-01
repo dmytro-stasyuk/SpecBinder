@@ -354,6 +354,10 @@ class TestSubclassCreator implements LoggingSupport, OptionsSupport {
             // class doesn't compile
             source = source.replace(ParameterNamingUtils.NO_NAME, "");
 
+            // A record component whose data table column name holds an Examples placeholder keeps the placeholder in
+            // its name, so the class doesn't compile
+            source = ParameterNamingUtils.writePlaceholderDeclaredNames(source);
+
             writer.append(source);
         }
 

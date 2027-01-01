@@ -5,7 +5,9 @@ import dev.specbinder.processor.utils.ParameterNamingUtils;
 
 import javax.lang.model.element.TypeElement;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Metadata about a generated record type for LIST_OF_OBJECT_PARAMS data table handling.
@@ -17,6 +19,9 @@ public class RecordMetadata {
     private final String recordName;
     private final List<String> columnNames;
     private final List<String> columnTypes;
+
+    // The field names of the columns whose name holds an Examples placeholder in one of the record's data tables
+    private final Set<String> placeholderFieldNames = new HashSet<>();
 
     // Fields for tracking existing type from base class hierarchy
     private TypeElement existingType;
@@ -193,6 +198,27 @@ public class RecordMetadata {
             }
         }
         return -1;
+    }
+
+    /**
+     * Marks a column whose name holds an Examples placeholder, e.g. "&lt;contact&gt;". The name takes another value in
+     * each example, so no one field can stand for it: the record is written with the placeholder in the field's name.
+     *
+     * @param columnName the column name, as written in a data table
+     */
+    public void markPlaceholderColumn(String columnName) {
+        placeholderFieldNames.add(ParameterNamingUtils.toMethodParameterName(columnName));
+    }
+
+    /**
+     * Checks whether a column's name holds an Examples placeholder in one of this record's data tables, however the
+     * column is written in the others.
+     *
+     * @param columnName the column name, as written in a data table
+     * @return true when the column was {@link #markPlaceholderColumn marked}
+     */
+    public boolean holdsPlaceholder(String columnName) {
+        return placeholderFieldNames.contains(ParameterNamingUtils.toMethodParameterName(columnName));
     }
 
     /**

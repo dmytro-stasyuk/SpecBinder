@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Steps whose data tables share a row record, as when several steps end alike, can now write a column's name differently, like `first name` in one table and `First Name` in another. The record used to get that field twice, so the generated test class didn't compile.
 - A data table or Examples table that repeats a column name, or leaves one empty, is now reported rather than crashing the generator or silently losing a value: the generated class doesn't compile at that field, or a table read as maps fails its test.
 - A Scenario Outline placeholder inside longer text is now filled in as written, whatever its column name or value holds. A column like `price (USD)` used to stay unfilled, and a value like `$100` made the test throw.
+- A Scenario Outline placeholder used as a data table column name, like `<contact>`, is now reported: the generated class doesn't compile at that field. The step used to get the same fixed field in every example, never the example's value.
 
 ### Removed
 
