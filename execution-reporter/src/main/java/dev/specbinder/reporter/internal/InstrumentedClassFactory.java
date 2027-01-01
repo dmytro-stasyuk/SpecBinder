@@ -71,7 +71,7 @@ public final class InstrumentedClassFactory {
         public static Object intercept(@Origin Method origin,
                                        @AllArguments Object[] args,
                                        @SuperCall Callable<?> superCall) throws Throwable {
-            SpecBinderReporter.stepStarting(origin.getName(), args);
+            SpecBinderReporter.stepStarting(origin, args);
             try {
                 Object result = superCall.call();
                 SpecBinderReporter.stepPassed();

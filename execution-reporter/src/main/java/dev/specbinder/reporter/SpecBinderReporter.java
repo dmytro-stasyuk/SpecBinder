@@ -17,11 +17,7 @@ import org.junit.jupiter.api.TestReporter;
 import org.junit.jupiter.api.extension.*;
 
 import java.io.IOException;
-import java.lang.reflect.AnnotatedElement;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
+import java.lang.reflect.*;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -133,10 +129,11 @@ public class SpecBinderReporter implements
     // ---- step interceptor entry points (called by ByteBuddy overrides) ----
 
     /** Invoked by an instrumented step override before delegating to {@code super}. */
-    public static void stepStarting(String methodName, Object[] args) {
+    public static void stepStarting(Method stepMethod, Object[] args) {
+        String methodName = stepMethod.getName();
         ScenarioStepBuffer buffer = CURRENT_BUFFER.get();
         if (buffer != null) {
-            buffer.started(methodName, args);
+            buffer.started(stepMethod, args);
         }
         // Fast-path guard: the step hook fires for every SpecBinder run, so skip building the
         // boundary payload entirely when nobody is observing.
@@ -626,6 +623,8 @@ public class SpecBinderReporter implements
         finalizeOutlineNodes(featureReport);
         sortInSpecOrder(featureReport);
         stampStepTexts(featureReport, context.getRequiredTestClass());
+        // A Cucumber DataTable left now is in a scenario whose hash didn't match: the DataTable can't be written
+        ReportArguments.recordDataTablesAsRows(featureReport);
 
         // Fire the closing boundaries before the disk-write early return so they always pair with
         // those emitted in beforeAll, regardless of whether a report directory resolved. A file
@@ -649,9 +648,17 @@ public class SpecBinderReporter implements
         try {
             // A run may cover only part of the feature — fold its results into whatever is
             // already recorded rather than replacing the file wholesale.
-            REPORT_WRITER.write(
-                    ReportMerger.mergeOver(featureReport, target, REPORT_WRITER.objectMapper(),
-                            context.getRequiredTestClass()), target);
+            FeatureReport merged = ReportMerger.mergeOver(featureReport, target, REPORT_WRITER.objectMapper(),
+                    context.getRequiredTestClass());
+            try {
+                REPORT_WRITER.write(merged, target);
+            } catch (JsonProcessingException e) {
+                // One step argument the writer can't handle must not cost the whole report: write it as its text
+                if (!ReportArguments.writeUnwritableValuesAsText(merged, REPORT_WRITER.objectMapper())) {
+                    throw e;
+                }
+                REPORT_WRITER.write(merged, target);
+            }
         } catch (JsonProcessingException e) {
             LOGGER.log(Level.WARNING, "SpecBinder reporter: failed to serialize report for "
                     + featureReport.getSourceFilePath(), e);
@@ -1133,7 +1140,7 @@ public class SpecBinderReporter implements
             if (isLast && blockArg.kind() == StepBlockArgument.BlockKind.DOC_STRING) {
                 wrapped.add(buildDocStringArg(value, blockArg.docStringMediaType()));
             } else if (isLast && blockArg.kind() == StepBlockArgument.BlockKind.DATA_TABLE) {
-                wrapped.add(isCucumberDataTable(value)
+                wrapped.add(ReportArguments.isCucumberDataTable(value)
                         ? buildCucumberDataTableArg(blockArg.dataTableHeaders(), blockArg.dataTableBodyRows())
                         : buildDataTableArg(value, blockArg.dataTableHeaders()));
             } else {
@@ -1294,12 +1301,6 @@ public class SpecBinderReporter implements
         return m;
     }
 
-    /**
-     * Whether a data table argument is a Cucumber DataTable, as with the CUCUMBER_DATA_TABLE data table type.
-     */
-    private static boolean isCucumberDataTable(Object value) {
-        return value != null && "io.cucumber.datatable.DataTable".equals(value.getClass().getName());
-    }
 
     /**
      * {@code dataTable} entry for a Cucumber DataTable argument, built from the spec's table as a skipped step's is:
@@ -1713,7 +1714,8 @@ public class SpecBinderReporter implements
             }
         }
 
-        void started(String methodName, Object[] args) {
+        void started(Method stepMethod, Object[] args) {
+            String methodName = stepMethod.getName();
             Frame parent = inFlight.peek();
             Map<String, Deque<Cursor>> candidates;
             if (parent == null) {
@@ -1732,7 +1734,7 @@ public class SpecBinderReporter implements
                 return;
             }
             StepReport step = cursor.step();
-            List<Object> reportableArgs = filterOutResolvedFrameworkArgs(args);
+            List<Object> reportableArgs = filterOutResolvedFrameworkArgs(stepMethod, args);
             if (!reportableArgs.isEmpty()) {
                 step.setArguments(reportableArgs);
             }
@@ -1740,20 +1742,21 @@ public class SpecBinderReporter implements
         }
 
         /**
-         * Drops JUnit-resolved framework arguments (currently {@link TestReporter}) so
-         * Jackson never tries to serialize their internals — JUnit's
-         * {@code DefaultTestReporter} carries an {@code Optional<ExtensionContext>} that
-         * the default ObjectMapper cannot handle, and it would not be meaningful
-         * diagnostic content anyway. A composite step's sub-steps lambda is dropped too:
-         * it is what the step runs, not a value it was written with.
+         * Drops the values JUnit injects into the step, which {@link InjectedParameters} picks out from the step
+         * method's declarations: its {@code TestInfo} and {@link TestReporter}, a {@code @TempDir} folder and a value
+         * marked {@code @JUnitResolved}. They aren't written in the spec, some can't be written into the report at
+         * all, and they come after a step's data table or DocString, which must stay its last argument. A composite
+         * step's sub-steps lambda is dropped too: it is what the step runs, not a value it was written with.
          */
-        private static List<Object> filterOutResolvedFrameworkArgs(Object[] args) {
+        private static List<Object> filterOutResolvedFrameworkArgs(Method stepMethod, Object[] args) {
             if (args == null || args.length == 0) {
                 return List.of();
             }
+            boolean[] injected = InjectedParameters.of(stepMethod);
             List<Object> kept = new ArrayList<>(args.length);
-            for (Object arg : args) {
-                if (arg instanceof TestReporter || isSubStepsLambda(arg)) {
+            for (int i = 0; i < args.length; i++) {
+                Object arg = args[i];
+                if ((i < injected.length && injected[i]) || arg instanceof TestReporter || isSubStepsLambda(arg)) {
                     continue;
                 }
                 kept.add(arg);

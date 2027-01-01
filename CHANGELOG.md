@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - A Scenario Outline placeholder inside longer text is now filled in as written, whatever its column name or value holds. A column like `price (USD)` used to stay unfilled, and a value like `$100` made the test throw.
 - A Scenario Outline placeholder used as a data table column name, like `<contact>`, is now reported: the generated class doesn't compile at that field. The step used to get the same fixed field in every example, never the example's value.
 - A Rule's scenarios, and those of each spec in a file holding several, now run at the same time when the spec's scenarios do, as with `@Execution(CONCURRENT)` on the marker. They always ran one after another.
+- A test class's execution report is now written even when a step gets a value the report can't hold, like a Cucumber `DataTable` in a scenario whose spec changed since generation, or JUnit's `TestInfo`. One such value used to lose the whole report.
+- In the execution report, a step's values no longer include those JUnit injects, like a `@TempDir` folder, so a data table passed before one shows as the table again.
 
 ### Removed
 
