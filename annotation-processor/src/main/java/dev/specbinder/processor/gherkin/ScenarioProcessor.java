@@ -142,6 +142,15 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
                     parameterType = ClassName.get(compositeValueColumnType);
                 }
 
+                // A column filling a field of a generated object type is passed in the field's type, which is typed
+                // with the column's values, so each of them converts to it
+                Class<?> generatedFieldColumnType = compositeValueColumnType == null
+                        ? generatedFieldColumnType(scenarioSteps, scenarioParameterName)
+                        : null;
+                if (generatedFieldColumnType != null && !inferredTypes.enumTypes.containsKey(i)) {
+                    parameterType = ClassName.get(generatedFieldColumnType);
+                }
+
                 // When useQualifiedEnumConstants is true, customize the parameter type for enums
                 if (getOptions().isUseQualifiedEnumConstants() && inferredTypes.enumTypes.containsKey(i)) {
                     TypeMirror enumType = inferredTypes.enumTypes.get(i);
@@ -646,6 +655,58 @@ class ScenarioProcessor implements LoggingSupport, OptionsSupport, BaseTypeSuppo
             }
         }
         return null;
+    }
+
+    /**
+     * Returns the type of the field of a generated object type that an Examples column fills, as the whole of a data
+     * table cell, or null for a column that fills no such field. A row type of the base class's own is left out: its
+     * fields keep the types declared there.
+     */
+    private Class<?> generatedFieldColumnType(List<Step> steps, String column) {
+        if (dataTableCollector == null) {
+            return null;
+        }
+        String placeholder = "<" + column + ">";
+        for (Step step : steps) {
+            if (step.getDataTable().isEmpty()) {
+                continue;
+            }
+            RecordMetadata recordMetadata = dataTableCollector.getRecordMetadataMap()
+                    .get(dataTableCollector.deriveRecordNameFromStepText(step.getKeyword() + step.getText()));
+            if (recordMetadata == null || recordMetadata.hasExistingType()) {
+                continue;
+            }
+            List<TableRow> rows = step.getDataTable().get().getRows();
+            List<TableCell> headers = rows.get(0).getCells();
+            for (TableRow row : rows.subList(1, rows.size())) {
+                List<TableCell> cells = row.getCells();
+                for (int c = 0; c < cells.size() && c < headers.size(); c++) {
+                    if (!cells.get(c).getValue().trim().equals(placeholder)) {
+                        continue;
+                    }
+                    int fieldIndex = recordMetadata.indexOfColumn(headers.get(c).getValue().trim());
+                    if (fieldIndex >= 0) {
+                        return columnTypeClass(recordMetadata.getColumnTypes().get(fieldIndex));
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the class of a generated object type's field type, as the data table collector names it.
+     */
+    private static Class<?> columnTypeClass(String columnType) {
+        return switch (columnType) {
+            case "Boolean" -> Boolean.class;
+            case "Integer" -> Integer.class;
+            case "Long" -> Long.class;
+            case "Double" -> Double.class;
+            case "BigDecimal" -> BigDecimal.class;
+            case "Character" -> Character.class;
+            default -> String.class;
+        };
     }
 
     /**

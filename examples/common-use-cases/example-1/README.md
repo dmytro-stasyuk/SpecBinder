@@ -9,7 +9,9 @@ Demonstrates the default data table mode where Gherkin data tables generate type
 - Type inference per column: `Integer`, `Double`, `BigDecimal` (for a decimal ending in a zero, like `12.50`), `Boolean`, `String`, etc.
 - Readable column headers (e.g. `unit price`) are sanitized to Java component names (`unitPrice`)
 - Rows become `new ParamType(...)` calls inside `List.of(...)`
-- Multiple data tables in the same feature produce separate records
+- Tables of steps ending in different words get separate records, while steps ending in the same word share one:
+  `the following products` and `the following out of stock products` both take `ProductsParam`, the second table
+  filling only `name`
 
 ## Generated record example
 
@@ -53,7 +55,8 @@ ShoppingCartFeature.java          (marker class, @Gherkin2JUnit)
 
 ## Key points
 
-- Each unique data table shape generates its own `Param` record
+- Steps whose text ends with the same word share one `Param` record, whatever columns each table has; each field
+  is typed from the values of all their tables
 - The record name is derived from the last word before the colon in the step text
 - Rows are read through the record accessors (`name()`, not `getName()`), and rows holding the same values are equal
 - No Cucumber dependency — plain Java records

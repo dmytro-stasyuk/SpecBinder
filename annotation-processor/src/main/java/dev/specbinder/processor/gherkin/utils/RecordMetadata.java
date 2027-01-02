@@ -1,13 +1,11 @@
 package dev.specbinder.processor.gherkin.utils;
 
 import dev.specbinder.processor.utils.ConstructorMappingUtils;
+import dev.specbinder.processor.utils.NullAndEmptyCells;
 import dev.specbinder.processor.utils.ParameterNamingUtils;
 
 import javax.lang.model.element.TypeElement;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Metadata about a generated record type for LIST_OF_OBJECT_PARAMS data table handling.
@@ -18,7 +16,16 @@ public class RecordMetadata {
 
     private final String recordName;
     private final List<String> columnNames;
-    private final List<String> columnTypes;
+
+    // The values of each column's cells in all the record's data tables, and the types of its cells with a known type
+    private final List<List<String>> columnValues;
+    private final List<Set<String>> columnKnownTypes;
+
+    // Whether every decimal column is typed BigDecimal, rather than only one with a decimal ending in a zero
+    private final boolean alwaysUseBigDecimal;
+
+    // The types worked out from the columns' values, until another data table is merged in
+    private List<String> columnTypes;
 
     // The field names of the columns whose name holds an Examples placeholder in one of the record's data tables
     private final Set<String> placeholderFieldNames = new HashSet<>();
@@ -38,9 +45,21 @@ public class RecordMetadata {
      * @param recordName the name of the record type (e.g., "Users")
      */
     public RecordMetadata(String recordName) {
+        this(recordName, false);
+    }
+
+    /**
+     * Creates a new RecordMetadata with the specified record name.
+     *
+     * @param recordName the name of the record type (e.g., "Users")
+     * @param alwaysUseBigDecimal whether every decimal column is typed BigDecimal
+     */
+    public RecordMetadata(String recordName, boolean alwaysUseBigDecimal) {
         this.recordName = recordName;
         this.columnNames = new ArrayList<>();
-        this.columnTypes = new ArrayList<>();
+        this.columnValues = new ArrayList<>();
+        this.columnKnownTypes = new ArrayList<>();
+        this.alwaysUseBigDecimal = alwaysUseBigDecimal;
     }
 
     /**
@@ -56,50 +75,70 @@ public class RecordMetadata {
     public void mergeColumns(List<String> newColumns) {
         for (int i = 0; i < newColumns.size(); i++) {
             if (recordIndexOf(newColumns, i) < 0) {
-                columnNames.add(newColumns.get(i));
-                columnTypes.add("String");
+                addColumn(newColumns.get(i)).add("String");
             }
         }
+        columnTypes = null;
     }
 
     /**
-     * Merges columns with their inferred types from a data table into this record.
+     * Merges the columns of a data table, with the values of their cells, into this record.
      * Maintains insertion order. Columns of different data tables whose names give the same field name, e.g. "first
      * name" and "First Name", are one column, kept under the name it was first written with. Within one data table such
      * columns are a repeated name: each stays a column of its own, so the record gets that field twice and doesn't
      * compile, rather than losing a value.
-     * If a column already exists with a different type, the type is updated to String
-     * to ensure compatibility with all usages.
+     * A column is typed from the values of all the data tables merged in, as one column holding them all would be.
      *
      * @param newColumns the list of column names to merge
-     * @param newTypes the list of inferred types corresponding to the column names
+     * @param newValues the values of each column's cells whose type is inferred from their text
+     * @param newKnownTypes the types of each column's cells with a known type, e.g. a reference to a composite step's
+     *                      value
      */
-    public void mergeColumnsWithTypes(List<String> newColumns, List<String> newTypes) {
-        if (newColumns.size() != newTypes.size()) {
-            throw new IllegalArgumentException(
-                    "Column names and types must have the same size. Got " +
-                    newColumns.size() + " columns and " + newTypes.size() + " types."
-            );
+    public void mergeColumnsWithValues(List<String> newColumns, List<List<String>> newValues,
+                                       List<Set<String>> newKnownTypes) {
+        if (newColumns.size() != newValues.size() || newColumns.size() != newKnownTypes.size()) {
+            throw new IllegalArgumentException("Column names, values and known types must have the same size. Got "
+                    + newColumns.size() + " columns, " + newValues.size() + " value lists and " + newKnownTypes.size()
+                    + " known type sets.");
         }
 
         for (int i = 0; i < newColumns.size(); i++) {
-            String column = newColumns.get(i);
-            String type = newTypes.get(i);
-
             int existingIndex = recordIndexOf(newColumns, i);
-            if (existingIndex >= 0) {
-                // Column already exists - check if types match
-                String existingType = columnTypes.get(existingIndex);
-                if (!existingType.equals(type)) {
-                    // Type conflict - fall back to String
-                    columnTypes.set(existingIndex, "String");
-                }
-            } else {
-                // New column - add it with its type
-                columnNames.add(column);
-                columnTypes.add(type);
+            if (existingIndex < 0) {
+                addColumn(newColumns.get(i));
+                existingIndex = columnNames.size() - 1;
             }
+            columnValues.get(existingIndex).addAll(newValues.get(i));
+            columnKnownTypes.get(existingIndex).addAll(newKnownTypes.get(i));
         }
+        columnTypes = null;
+    }
+
+    /**
+     * Adds a column with no values yet, returning the set of its known types.
+     */
+    private Set<String> addColumn(String column) {
+        columnNames.add(column);
+        columnValues.add(new ArrayList<>());
+        Set<String> knownTypes = new LinkedHashSet<>();
+        columnKnownTypes.add(knownTypes);
+        return knownTypes;
+    }
+
+    /**
+     * Returns the type of a column from the values of its cells and the known types of its other cells: the known type
+     * when the cells agree on one type, String otherwise.
+     */
+    private String columnType(List<String> values, Set<String> knownTypes) {
+        if (knownTypes.isEmpty()) {
+            return TypeInferenceUtils.inferTypeForColumn(values, alwaysUseBigDecimal);
+        }
+        Set<String> types = new LinkedHashSet<>(knownTypes);
+        // Empty cells and cells written null become null, so they don't decide the type
+        if (values.stream().anyMatch(value -> !NullAndEmptyCells.passesNull(value))) {
+            types.add(TypeInferenceUtils.inferTypeForColumn(values, alwaysUseBigDecimal));
+        }
+        return types.size() == 1 ? types.iterator().next() : "String";
     }
 
     /**
@@ -222,12 +261,18 @@ public class RecordMetadata {
     }
 
     /**
-     * Gets the ordered list of column types for this record.
-     * Currently all types are "String".
+     * Gets the ordered list of column types for this record, each typed from the values of all its data tables.
      *
      * @return the list of column types
      */
     public List<String> getColumnTypes() {
+        if (columnTypes == null) {
+            List<String> types = new ArrayList<>(columnNames.size());
+            for (int i = 0; i < columnNames.size(); i++) {
+                types.add(columnType(columnValues.get(i), columnKnownTypes.get(i)));
+            }
+            columnTypes = List.copyOf(types);
+        }
         return columnTypes;
     }
 

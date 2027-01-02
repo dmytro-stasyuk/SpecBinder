@@ -1,0 +1,43 @@
+Feature: Product catalogue
+
+  Demonstrates data table rows that name the fields they declare. Four steps share one ProductsParam, and each table
+  fills only some of its columns. With captureDeclaredDataTableColumns on, each row knows which fields its table
+  declared, so a step checks or changes just those fields. A cell written null or "" is declared; a blank cell is not.
+
+  Background:
+    Given the catalogue holds these products:
+      | name                | price | stock | description                |
+      | Wireless Headphones | 59.99 | 12    | Over-ear, noise cancelling |
+      | Coffee Beans 1kg    | 12.50 | 40    | Medium roast               |
+      | USB-C Cable         | 8.99  | 0     | 2 m, braided               |
+
+  Scenario: A check compares only the columns its table has
+    When the warehouse delivers these products:
+      | name        | stock |
+      | USB-C Cable | 25    |
+    Then the catalogue should hold these products:
+      | name                | stock |
+      | Wireless Headphones | 12    |
+      | Coffee Beans 1kg    | 40    |
+      | USB-C Cable         | 25    |
+
+  Scenario: An update changes only the fields its table declares
+    When the shop updates these products:
+      | name             | price | stock |
+      | Coffee Beans 1kg | 11.90 |       |
+      | USB-C Cable      |       | 30    |
+    Then the catalogue should hold these products:
+      | name             | price | stock | description  |
+      | Coffee Beans 1kg | 11.90 | 40    | Medium roast |
+      | USB-C Cable      | 8.99  | 30    | 2 m, braided |
+
+  Scenario: A cell written null or "" is declared, a blank cell is not
+    When the shop updates these products:
+      | name             | description |
+      | Coffee Beans 1kg | ""          |
+      | USB-C Cable      | null        |
+    Then the catalogue should hold these products:
+      | name                | price | description |
+      | Wireless Headphones | 59.99 |             |
+      | Coffee Beans 1kg    |       | ""          |
+      | USB-C Cable         | 8.99  | null        |

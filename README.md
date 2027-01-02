@@ -1371,7 +1371,9 @@ Generates a **record** per table (named after the last word of the step text + `
 Each column header becomes a typed record component with automatic type inference (precedence: `Boolean`, `Integer`,
 `Long`, `BigDecimal` when a decimal in the column ends in a zero, `Double`, `Character`, then `String`; a whole number
 written with leading zeros makes the column a `String`). Each data row becomes a `new ParamType(...)` constructor call
-inside `List.of(...)`.
+inside `List.of(...)`. Steps whose text ends in the same word share one record, each table filling some of its columns:
+a component is typed from the values of all their tables, as one column holding them all would be, and an `Examples`
+column filling a component is passed in the component's type.
 
 <table>
   <tr>

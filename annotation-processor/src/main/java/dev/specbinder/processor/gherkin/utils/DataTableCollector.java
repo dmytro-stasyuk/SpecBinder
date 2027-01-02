@@ -1,7 +1,6 @@
 package dev.specbinder.processor.gherkin.utils;
 
 import dev.specbinder.processor.exception.ProcessingException;
-import dev.specbinder.processor.utils.NullAndEmptyCells;
 import io.cucumber.messages.types.TableCell;
 import io.cucumber.messages.types.TableRow;
 
@@ -55,7 +54,7 @@ public class DataTableCollector {
 
         RecordMetadata metadata = recordMetadataMap.computeIfAbsent(
                 recordName,
-                k -> new RecordMetadata(recordName)
+                k -> new RecordMetadata(recordName, alwaysUseBigDecimal)
         );
 
         metadata.mergeColumns(columnHeaders);
@@ -241,7 +240,8 @@ public class DataTableCollector {
     /**
      * Registers a data table usage with type inference based on column values, where some cells have a known type
      * instead of a type inferred from their text, e.g. a composite sub-step's cell holding only a reference to a
-     * value of its parent step. A column whose known and inferred types differ becomes a String column.
+     * value of its parent step. Each field is typed from the values of all the record's data tables; one whose known
+     * and inferred types differ becomes a String field.
      *
      * @param stepText the full step text including keyword (e.g., "Given the following users")
      * @param dataTableRows the list of table rows from the data table (header + data rows)
@@ -286,37 +286,15 @@ public class DataTableCollector {
             }
         }
 
-        // Infer type for each column
-        List<String> inferredTypes = new ArrayList<>(columnCount);
-        for (int i = 0; i < columnCount; i++) {
-            inferredTypes.add(columnType(columnValues.get(i), columnKnownTypes.get(i)));
-        }
-
-        // Register the record with inferred types
+        // Register the record with the columns' values: each field is typed from the values of all its data tables
         String recordName = deriveRecordNameFromStepText(stepText);
 
         RecordMetadata metadata = recordMetadataMap.computeIfAbsent(
                 recordName,
-                k -> new RecordMetadata(recordName)
+                k -> new RecordMetadata(recordName, alwaysUseBigDecimal)
         );
 
-        metadata.mergeColumnsWithTypes(columnHeaders, inferredTypes);
-    }
-
-    /**
-     * Returns the type of a column from the values of its cells and the known types of its other cells: the known type
-     * when the cells agree on one type, String otherwise.
-     */
-    private String columnType(List<String> values, Set<String> knownTypes) {
-        if (knownTypes.isEmpty()) {
-            return TypeInferenceUtils.inferTypeForColumn(values, alwaysUseBigDecimal);
-        }
-        Set<String> types = new LinkedHashSet<>(knownTypes);
-        // Empty cells and cells written null become null, so they don't decide the type
-        if (values.stream().anyMatch(value -> !NullAndEmptyCells.passesNull(value))) {
-            types.add(TypeInferenceUtils.inferTypeForColumn(values, alwaysUseBigDecimal));
-        }
-        return types.size() == 1 ? types.iterator().next() : "String";
+        metadata.mergeColumnsWithValues(columnHeaders, columnValues, columnKnownTypes);
     }
 
     /**
@@ -377,7 +355,8 @@ public class DataTableCollector {
         }
 
         // For each data table column, determine its type by combining Examples values and literal values
-        List<String> dataTableColumnTypes = new ArrayList<>(columnHeaders.size());
+        List<List<String>> dataTableColumnValues = new ArrayList<>(columnHeaders.size());
+        List<Set<String>> dataTableColumnKnownTypes = new ArrayList<>(columnHeaders.size());
 
         for (int colIndex = 0; colIndex < columnHeaders.size(); colIndex++) {
             // Collect all cell values for this column across all data rows
@@ -393,14 +372,9 @@ public class DataTableCollector {
                 }
             }
 
-            // Determine the type for this column
-            String columnType = inferTypeForDataTableColumn(
-                    columnCellValues,
-                    examplesColumnNames,
-                    examplesColumnValues
-            );
-
-            dataTableColumnTypes.add(columnType);
+            // The values the column's type is inferred from
+            dataTableColumnValues.add(valuesForTyping(columnCellValues, examplesColumnNames, examplesColumnValues));
+            dataTableColumnKnownTypes.add(Set.of());
         }
 
         // Register the record with inferred types
@@ -408,10 +382,10 @@ public class DataTableCollector {
 
         RecordMetadata metadata = recordMetadataMap.computeIfAbsent(
                 recordName,
-                k -> new RecordMetadata(recordName)
+                k -> new RecordMetadata(recordName, alwaysUseBigDecimal)
         );
 
-        metadata.mergeColumnsWithTypes(columnHeaders, dataTableColumnTypes);
+        metadata.mergeColumnsWithValues(columnHeaders, dataTableColumnValues, dataTableColumnKnownTypes);
 
         // A column name holding a placeholder takes another value in each example, so no one field can stand for it
         Set<String> placeholderNames = examplesColumnNames(examples);
@@ -450,16 +424,15 @@ public class DataTableCollector {
     }
 
     /**
-     * Infers the type for a data table column by analyzing cell values and placeholder mappings.
-     * Combines Examples column values (for placeholder cells) with literal values from the data table,
-     * then infers the type from the combined set of values.
+     * Returns the values a data table column is typed from: the Examples column values of its placeholder cells, and
+     * the literal values of its other cells.
      *
      * @param columnCellValues the list of cell values for this column from all data rows
      * @param examplesColumnNames the list of Examples column names
      * @param examplesColumnValues the list of value lists for each Examples column
-     * @return the inferred type for the data table column
+     * @return the values the column is typed from
      */
-    private String inferTypeForDataTableColumn(
+    private List<String> valuesForTyping(
             List<String> columnCellValues,
             List<String> examplesColumnNames,
             List<List<String>> examplesColumnValues) {
@@ -485,13 +458,7 @@ public class DataTableCollector {
             }
         }
 
-        // Infer type from the combined values
-        if (!allValuesForInference.isEmpty()) {
-            return TypeInferenceUtils.inferTypeForColumn(allValuesForInference, alwaysUseBigDecimal);
-        }
-
-        // Default to String if unable to infer
-        return "String";
+        return allValuesForInference;
     }
 
     /**

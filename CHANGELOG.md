@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 ### Changed
 
 - **⚠️ BREAKING:** A data table cell or Examples value written `null` now passes `null`, one written `""` an empty string, and one written `"null"` the text null. They used to pass their text as written, and a number column holding a `null` cell now keeps its number type instead of becoming a `String`.
+- **⚠️ BREAKING:** When several steps share a data table row record, each field is now typed from the values of all their tables, and an Examples column filling a field takes its type. A field used to become a `String` when one table left it blank or held narrower numbers, like `9` beside `8.99`.
 
 ### Fixed
 
